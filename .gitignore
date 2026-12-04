@@ -9,3 +9,5 @@ dist/
 *.gdoc
 *.gslides
 Info/
+src/data/image_CCCD/*
+!src/data/image_CCCD/.gitkeep

@@ -13,15 +13,16 @@
  */
 
 const MY_SECRET_PIN = '123456'; // <-- ĐỔI MÃ PIN BẢO MẬT CỦA BẠN TẠI ĐÂY
-// Đường dẫn trong My Drive tương ứng G:\My Drive\IT\AI\Antigravity\Projects\Quan ly nha cho thue\Info\Ảnh CCCD
+// Đường dẫn trong My Drive tương ứng G:\My Drive\IT\AI\Antigravity\Projects\Quan ly nha cho thue\src\data\image_CCCD
 const DRIVE_FOLDER_PATH = [
   'IT',
   'AI',
   'Antigravity',
   'Projects',
   'Quan ly nha cho thue',
-  'Info',
-  'Ảnh CCCD',
+  'src',
+  'data',
+  'image_CCCD',
 ];
 
 const SHEET_SCHEMAS = {
