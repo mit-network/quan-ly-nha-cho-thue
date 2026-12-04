@@ -5,6 +5,7 @@ import {
   CloudOff,
   FileSignature,
   LayoutDashboard,
+  Lock,
   Receipt,
   RefreshCw,
   Settings,
@@ -54,8 +55,17 @@ const NAV_ITEMS: { key: TabKey; label: string; shortLabel: string; icon: React.R
 ];
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { activeTab, setActiveTab, syncConfig, isSyncing, pushToSheets, toasts, dismissToast } =
-    useApp();
+  const {
+    activeTab,
+    setActiveTab,
+    syncConfig,
+    isSyncing,
+    pushToSheets,
+    hasEncryption,
+    lockApp,
+    toasts,
+    dismissToast,
+  } = useApp();
 
   const isCloudConnected = Boolean(syncConfig.scriptUrl.trim());
 
@@ -128,6 +138,14 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                   : 'Đã cấu hình — bấm Lưu để đẩy dữ liệu.'
                 : 'Dữ liệu đang lưu tại máy. Vào Cài đặt để nối Google Sheets.'}
             </p>
+            {hasEncryption && (
+              <button
+                onClick={lockApp}
+                className="mt-2 w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer"
+              >
+                <Lock className="w-3.5 h-3.5" /> Khóa màn hình
+              </button>
+            )}
           </div>
         </div>
       </aside>

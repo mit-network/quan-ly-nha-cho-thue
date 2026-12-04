@@ -8,8 +8,10 @@ import {
   Download,
   FileText,
   Landmark,
+  Lock,
   RotateCcw,
   Save,
+  ShieldCheck,
   Upload,
   UserCheck,
   Zap,
@@ -18,14 +20,20 @@ import { useApp } from '../context/AppContext';
 import { VIETNAM_BANKS } from '../data/banks';
 import { DEFAULT_CONTRACT_TEMPLATE, DEFAULT_EVN_TIERS } from '../data/seedData';
 import { APPS_SCRIPT_CODE } from '../services/storage';
-import type { AppData, AppSettings, ElectricTier } from '../types';
+import type { AppSettings, ElectricTier } from '../types';
 import { buildVietQrUrl } from '../utils/calculations';
+import { isEncryptedEnvelope } from '../utils/crypto';
 
 export const SettingsView: React.FC = () => {
   const {
     data,
     syncConfig,
     isSyncing,
+    hasEncryption,
+    enableEncryption,
+    disableEncryption,
+    lockApp,
+    exportBackupPayload,
     updateSettings,
     updateSyncConfig,
     testAndInitSheets,
@@ -38,6 +46,8 @@ export const SettingsView: React.FC = () => {
 
   const [form, setForm] = useState<AppSettings>(data.settings);
   const [showScriptCode, setShowScriptCode] = useState(false);
+  const [newPassphrase, setNewPassphrase] = useState('');
+  const [confirmPassphrase, setConfirmPassphrase] = useState('');
 
   const previewQrUrl = buildVietQrUrl(
     form,
@@ -70,33 +80,60 @@ export const SettingsView: React.FC = () => {
     }
   };
 
-  const handleExportJson = () => {
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const handleExportJson = async () => {
+    const payload = await exportBackupPayload();
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `MIT_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `MIT_Backup_${hasEncryption ? 'Encrypted_' : ''}${new Date()
+      .toISOString()
+      .slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    notify('Đã tải xuống file sao lưu JSON!');
+    notify(
+      hasEncryption
+        ? 'Đã tải xuống file sao lưu JSON đã mã hóa AES-256-GCM!'
+        : 'Đã tải xuống file sao lưu JSON!'
+    );
   };
 
   const handleImportJson = (file?: File) => {
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
-        const parsed = JSON.parse(String(reader.result)) as AppData;
-        if (!parsed.properties || !parsed.rooms) {
-          throw new Error('File JSON không đúng định dạng MIT');
+        const parsed = JSON.parse(String(reader.result));
+        let pwd: string | undefined;
+        if (isEncryptedEnvelope(parsed) && !hasEncryption) {
+          pwd = window.prompt('File sao lưu đang được mã hóa. Nhập mật khẩu giải mã:') || '';
         }
-        importFullData(parsed);
-        setForm(parsed.settings);
+        const restored = await importFullData(parsed, pwd);
+        setForm(restored.settings);
       } catch (err) {
         notify(err instanceof Error ? err.message : 'File sao lưu không hợp lệ', 'error');
       }
     };
     reader.readAsText(file);
+  };
+
+  const handleSetPassphrase = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassphrase.trim().length < 6) {
+      notify('Mật khẩu bảo mật cần ít nhất 6 ký tự', 'error');
+      return;
+    }
+    if (newPassphrase !== confirmPassphrase) {
+      notify('Mật khẩu xác nhận không khớp', 'error');
+      return;
+    }
+    try {
+      await enableEncryption(newPassphrase);
+      setNewPassphrase('');
+      setConfirmPassphrase('');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Không thể bật mã hóa', 'error');
+    }
   };
 
   return (
@@ -107,6 +144,81 @@ export const SettingsView: React.FC = () => {
           Cấu hình thông tin chủ nhà, VietQR, biểu giá điện bậc thang và kết nối lưu trữ Google Sheets / Drive
         </p>
       </div>
+
+      {/* 0. Security & AES-256-GCM Encryption */}
+      <section className="bg-white rounded-2xl border border-emerald-200 shadow-xs overflow-hidden">
+        <div className="px-5 py-4 bg-emerald-50/70 border-b border-emerald-100 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-5 h-5 text-emerald-700" />
+            <h2 className="font-bold text-slate-900">
+              Bảo mật & Mã hóa dữ liệu nhạy cảm (AES-256-GCM)
+            </h2>
+          </div>
+          <span
+            className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
+              hasEncryption
+                ? 'bg-emerald-600 text-white'
+                : 'bg-amber-100 text-amber-800'
+            }`}
+          >
+            {hasEncryption ? 'Đang bật mã hóa' : 'Chưa bật mã hóa'}
+          </span>
+        </div>
+        <div className="p-5 space-y-3 text-xs text-slate-600">
+          <p>
+            Khi bật, toàn bộ dữ liệu trên trình duyệt, file sao lưu JSON và các trường nhạy cảm đẩy lên Google Sheets
+            (<strong>CCCD, SĐT, địa chỉ, số tài khoản, link ảnh CCCD, điều khoản & ghi chú hợp đồng</strong>) sẽ được mã hóa bằng{' '}
+            <strong>AES-256-GCM</strong>. Người khác dù lấy được source code trên GitHub hay mở Google Sheet cũng không thể giải mã nếu không có mật khẩu của bạn.
+          </p>
+          <form onSubmit={handleSetPassphrase} className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <input
+              type="password"
+              value={newPassphrase}
+              onChange={(e) => setNewPassphrase(e.target.value)}
+              placeholder={hasEncryption ? 'Đổi mật khẩu mới (≥ 6 ký tự)' : 'Đặt mật khẩu mã hóa (≥ 6 ký tự)'}
+              className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
+            />
+            <input
+              type="password"
+              value={confirmPassphrase}
+              onChange={(e) => setConfirmPassphrase(e.target.value)}
+              placeholder="Nhập lại mật khẩu"
+              className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
+            />
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                {hasEncryption ? 'Cập nhật mật khẩu' : 'Bật mã hóa'}
+              </button>
+              {hasEncryption && (
+                <>
+                  <button
+                    type="button"
+                    onClick={lockApp}
+                    className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Khóa
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (window.confirm('Tắt mã hóa cục bộ? Dữ liệu trên máy sẽ lưu dạng thường.')) {
+                        disableEncryption();
+                      }
+                    }}
+                    className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold cursor-pointer"
+                  >
+                    Tắt
+                  </button>
+                </>
+              )}
+            </div>
+          </form>
+        </div>
+      </section>
 
       {/* 1. Google Sheets & Drive Sync Card */}
       <section className="bg-white rounded-2xl border border-teal-200 shadow-xs overflow-hidden">

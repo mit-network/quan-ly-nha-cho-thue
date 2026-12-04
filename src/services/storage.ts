@@ -1,11 +1,49 @@
 import type { AppData, SyncConfig } from '../types';
 import { createSeedData } from '../data/seedData';
+import {
+  decryptJson,
+  decryptSensitiveAppData,
+  encryptJson,
+  encryptSensitiveAppData,
+  isEncryptedEnvelope,
+} from '../utils/crypto';
 import appsScriptCode from '../../google-apps-script/Code.gs?raw';
 
 const DATA_STORAGE_KEY = 'tropro_app_data_v1';
 const SYNC_CONFIG_KEY = 'tropro_sync_config_v1';
 
 export const APPS_SCRIPT_CODE = appsScriptCode;
+
+function normalizeAppData(parsed: Partial<AppData>): AppData {
+  const fallback = createSeedData();
+  return {
+    settings: {
+      ...fallback.settings,
+      ...(parsed.settings || {}),
+      landlord: { ...fallback.settings.landlord, ...(parsed.settings?.landlord || {}) },
+      bank: { ...fallback.settings.bank, ...(parsed.settings?.bank || {}) },
+      electricTiers:
+        parsed.settings?.electricTiers && parsed.settings.electricTiers.length > 0
+          ? parsed.settings.electricTiers
+          : fallback.settings.electricTiers,
+    },
+    properties: Array.isArray(parsed.properties) ? parsed.properties : fallback.properties,
+    rooms: Array.isArray(parsed.rooms) ? parsed.rooms : fallback.rooms,
+    contracts: Array.isArray(parsed.contracts) ? parsed.contracts : fallback.contracts,
+    tenants: Array.isArray(parsed.tenants) ? parsed.tenants : fallback.tenants,
+    invoices: Array.isArray(parsed.invoices) ? parsed.invoices : fallback.invoices,
+  };
+}
+
+export function isLocalDataEncrypted(): boolean {
+  try {
+    const raw = localStorage.getItem(DATA_STORAGE_KEY);
+    if (!raw) return false;
+    return isEncryptedEnvelope(JSON.parse(raw));
+  } catch {
+    return false;
+  }
+}
 
 export function loadLocalData(): AppData {
   try {
@@ -15,31 +53,34 @@ export function loadLocalData(): AppData {
       saveLocalData(seed);
       return seed;
     }
-    const parsed = JSON.parse(raw) as Partial<AppData>;
-    const fallback = createSeedData();
-    return {
-      settings: {
-        ...fallback.settings,
-        ...(parsed.settings || {}),
-        landlord: { ...fallback.settings.landlord, ...(parsed.settings?.landlord || {}) },
-        bank: { ...fallback.settings.bank, ...(parsed.settings?.bank || {}) },
-        electricTiers:
-          parsed.settings?.electricTiers && parsed.settings.electricTiers.length > 0
-            ? parsed.settings.electricTiers
-            : fallback.settings.electricTiers,
-      },
-      properties: Array.isArray(parsed.properties) ? parsed.properties : fallback.properties,
-      rooms: Array.isArray(parsed.rooms) ? parsed.rooms : fallback.rooms,
-      contracts: Array.isArray(parsed.contracts) ? parsed.contracts : fallback.contracts,
-      tenants: Array.isArray(parsed.tenants) ? parsed.tenants : fallback.tenants,
-      invoices: Array.isArray(parsed.invoices) ? parsed.invoices : fallback.invoices,
-    };
+    const parsed = JSON.parse(raw);
+    if (isEncryptedEnvelope(parsed)) {
+      return createSeedData();
+    }
+    return normalizeAppData(parsed as Partial<AppData>);
   } catch {
     return createSeedData();
   }
 }
 
-export function saveLocalData(data: AppData): void {
+export async function loadEncryptedLocalData(passphrase: string): Promise<AppData> {
+  const raw = localStorage.getItem(DATA_STORAGE_KEY);
+  if (!raw) return createSeedData();
+  const parsed = JSON.parse(raw);
+  if (!isEncryptedEnvelope(parsed)) {
+    return normalizeAppData(parsed as Partial<AppData>);
+  }
+  const decrypted = await decryptJson<Partial<AppData>>(parsed, passphrase);
+  return normalizeAppData(decrypted);
+}
+
+export function saveLocalData(data: AppData, passphrase?: string | null): void {
+  if (passphrase) {
+    encryptJson(data, passphrase)
+      .then((env) => localStorage.setItem(DATA_STORAGE_KEY, JSON.stringify(env)))
+      .catch((err) => console.error('Lỗi mã hóa LocalStorage:', err));
+    return;
+  }
   try {
     localStorage.setItem(DATA_STORAGE_KEY, JSON.stringify(data));
   } catch (err) {
@@ -135,28 +176,39 @@ export async function initGoogleSheets(config: SyncConfig): Promise<{
 
 export async function pushDataToGoogleSheets(
   config: SyncConfig,
-  data: AppData
+  data: AppData,
+  passphrase?: string | null
 ): Promise<{ syncedAt: string; message: string }> {
+  const payloadData = passphrase ? await encryptSensitiveAppData(data, passphrase) : data;
   const res = await callAppsScript(config.scriptUrl, {
     action: 'push',
     pin: config.pin,
-    data,
+    data: payloadData,
   });
   return {
     syncedAt: res.syncedAt || new Date().toISOString(),
-    message: res.message || 'Đã đẩy dữ liệu lên Google Sheets!',
+    message:
+      res.message ||
+      (passphrase
+        ? 'Đã mã hóa thông tin nhạy cảm & lưu lên Google Sheets!'
+        : 'Đã đẩy dữ liệu lên Google Sheets!'),
   };
 }
 
 export async function pullDataFromGoogleSheets(
-  config: SyncConfig
+  config: SyncConfig,
+  passphrase?: string | null
 ): Promise<{ data: Partial<AppData>; syncedAt: string }> {
   const res = await callAppsScript<Partial<AppData>>(config.scriptUrl, {
     action: 'pull',
     pin: config.pin,
   });
+  let incoming = res.data || {};
+  if (passphrase && incoming.settings) {
+    incoming = await decryptSensitiveAppData(normalizeAppData(incoming), passphrase);
+  }
   return {
-    data: res.data || {},
+    data: incoming,
     syncedAt: res.syncedAt || new Date().toISOString(),
   };
 }

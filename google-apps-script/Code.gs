@@ -170,17 +170,33 @@ function doGet() {
   });
 }
 
+function getConfiguredPin_() {
+  const propPin = PropertiesService.getScriptProperties().getProperty('MY_SECRET_PIN');
+  return String(propPin || MY_SECRET_PIN);
+}
+
 function doPost(e) {
   try {
+    const cache = CacheService.getScriptCache();
+    const failCount = Number(cache.get('PIN_FAIL_COUNT') || 0);
+    if (failCount >= 5) {
+      return jsonResponse({
+        ok: false,
+        error: 'Nhập sai mã PIN quá 5 lần. Hệ thống tạm khóa 5 phút để bảo mật.',
+      });
+    }
+
     const raw = e && e.postData && e.postData.contents ? e.postData.contents : '{}';
     const body = JSON.parse(raw);
 
-    if (String(body.pin || '') !== String(MY_SECRET_PIN)) {
+    if (String(body.pin || '') !== getConfiguredPin_()) {
+      cache.put('PIN_FAIL_COUNT', String(failCount + 1), 300);
       return jsonResponse({
         ok: false,
         error: 'Sai mã PIN bảo mật! Vui lòng kiểm tra lại MY_SECRET_PIN trong Apps Script.',
       });
     }
+    if (failCount > 0) cache.remove('PIN_FAIL_COUNT');
 
     const action = body.action;
     if (action === 'ping' || action === 'init') {

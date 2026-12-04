@@ -19,6 +19,8 @@ import {
 } from '../utils/stateSync';
 import {
   initGoogleSheets,
+  isLocalDataEncrypted,
+  loadEncryptedLocalData,
   loadLocalData,
   loadSyncConfig,
   pullDataFromGoogleSheets,
@@ -27,6 +29,7 @@ import {
   saveSyncConfig,
   uploadImageToGoogleDrive,
 } from '../services/storage';
+import { decryptJson, encryptJson, isEncryptedEnvelope } from '../utils/crypto';
 
 export interface ToastMessage {
   id: string;
@@ -44,6 +47,15 @@ interface AppContextValue {
   notify: (text: string, type?: ToastMessage['type']) => void;
   dismissToast: (id: string) => void;
 
+  // Security & Encryption
+  isLocked: boolean;
+  hasEncryption: boolean;
+  unlockApp: (passphrase: string) => Promise<void>;
+  lockApp: () => void;
+  enableEncryption: (passphrase: string) => Promise<void>;
+  disableEncryption: () => void;
+  exportBackupPayload: () => Promise<unknown>;
+
   // Settings & Sync
   updateSettings: (settings: AppSettings) => void;
   updateSyncConfig: (partial: Partial<SyncConfig>) => void;
@@ -51,7 +63,7 @@ interface AppContextValue {
   pushToSheets: (silent?: boolean) => Promise<void>;
   pullFromSheets: () => Promise<void>;
   uploadTenantImage: (fileName: string, dataUrl: string) => Promise<string>;
-  importFullData: (incoming: AppData) => void;
+  importFullData: (incoming: unknown, passphraseIfEncrypted?: string) => Promise<AppData>;
   resetDemoData: () => void;
 
   // Properties
@@ -79,6 +91,8 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue | null>(null);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [isLocked, setIsLocked] = useState<boolean>(() => isLocalDataEncrypted());
+  const [hasEncryption, setHasEncryption] = useState<boolean>(() => isLocalDataEncrypted());
   const [data, setData] = useState<AppData>(() => loadLocalData());
   const [syncConfig, setSyncConfig] = useState<SyncConfig>(() => loadSyncConfig());
   const [isSyncing, setIsSyncing] = useState(false);
@@ -86,6 +100,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const autoSyncTimer = useRef<number | null>(null);
+  const passphraseRef = useRef<string | null>(null);
   const latestDataRef = useRef<AppData>(data);
   const latestSyncRef = useRef<SyncConfig>(syncConfig);
 
@@ -108,7 +123,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const commitData = useCallback((updater: (prev: AppData) => AppData) => {
     setData((prev) => {
       const next = updater(prev);
-      saveLocalData(next);
+      saveLocalData(next, passphraseRef.current);
 
       const cfg = latestSyncRef.current;
       if (cfg.autoSync && cfg.scriptUrl.trim()) {
@@ -116,7 +131,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           window.clearTimeout(autoSyncTimer.current);
         }
         autoSyncTimer.current = window.setTimeout(() => {
-          pushDataToGoogleSheets(latestSyncRef.current, latestDataRef.current)
+          pushDataToGoogleSheets(
+            latestSyncRef.current,
+            latestDataRef.current,
+            passphraseRef.current
+          )
             .then(({ syncedAt }) => {
               setSyncConfig((c) => {
                 const updated = { ...c, lastSyncedAt: syncedAt };
@@ -132,6 +151,53 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       return next;
     });
+  }, []);
+
+  const unlockApp = useCallback(
+    async (passphrase: string) => {
+      const decrypted = await loadEncryptedLocalData(passphrase);
+      passphraseRef.current = passphrase;
+      setData(decrypted);
+      setIsLocked(false);
+      setHasEncryption(true);
+      notify('Đã mở khóa và giải mã dữ liệu an toàn');
+    },
+    [notify]
+  );
+
+  const lockApp = useCallback(() => {
+    if (!passphraseRef.current) return;
+    passphraseRef.current = null;
+    setData(createSeedData());
+    setIsLocked(true);
+  }, []);
+
+  const enableEncryption = useCallback(
+    async (passphrase: string) => {
+      const clean = passphrase.trim();
+      if (clean.length < 6) {
+        throw new Error('Mật khẩu bảo mật nên có ít nhất 6 ký tự');
+      }
+      passphraseRef.current = clean;
+      saveLocalData(latestDataRef.current, clean);
+      setHasEncryption(true);
+      notify('Đã bật mã hóa AES-256-GCM cho toàn bộ dữ liệu!');
+    },
+    [notify]
+  );
+
+  const disableEncryption = useCallback(() => {
+    passphraseRef.current = null;
+    saveLocalData(latestDataRef.current, null);
+    setHasEncryption(false);
+    notify('Đã tắt mã hóa cục bộ (dữ liệu lưu dạng thường)', 'info');
+  }, [notify]);
+
+  const exportBackupPayload = useCallback(async () => {
+    if (passphraseRef.current) {
+      return encryptJson(latestDataRef.current, passphraseRef.current);
+    }
+    return latestDataRef.current;
   }, []);
 
   useEffect(() => {
@@ -177,7 +243,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     async (silent = false) => {
       setIsSyncing(true);
       try {
-        const res = await pushDataToGoogleSheets(latestSyncRef.current, latestDataRef.current);
+        const res = await pushDataToGoogleSheets(
+          latestSyncRef.current,
+          latestDataRef.current,
+          passphraseRef.current
+        );
         updateSyncConfig({ lastSyncedAt: res.syncedAt });
         if (!silent) notify(res.message, 'success');
       } catch (err) {
@@ -192,7 +262,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const pullFromSheets = useCallback(async () => {
     setIsSyncing(true);
     try {
-      const res = await pullDataFromGoogleSheets(latestSyncRef.current);
+      const res = await pullDataFromGoogleSheets(
+        latestSyncRef.current,
+        passphraseRef.current
+      );
       const fallback = createSeedData();
       const merged: AppData = {
         settings: res.data.settings
@@ -210,7 +283,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         invoices: Array.isArray(res.data.invoices) ? res.data.invoices : [],
       };
       setData(merged);
-      saveLocalData(merged);
+      saveLocalData(merged, passphraseRef.current);
       updateSyncConfig({ lastSyncedAt: res.syncedAt });
       notify('Đã tải dữ liệu mới nhất từ Google Sheets!', 'success');
     } catch (err) {
@@ -244,10 +317,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const importFullData = useCallback(
-    (incoming: AppData) => {
-      setData(incoming);
-      saveLocalData(incoming);
+    async (incoming: unknown, passphraseIfEncrypted?: string): Promise<AppData> => {
+      let resolved: AppData;
+      if (isEncryptedEnvelope(incoming)) {
+        const key = passphraseIfEncrypted || passphraseRef.current;
+        if (!key) {
+          throw new Error('File sao lưu đang được mã hóa — cần nhập mật khẩu giải mã.');
+        }
+        resolved = await decryptJson<AppData>(incoming, key);
+      } else {
+        resolved = incoming as AppData;
+      }
+      if (!resolved?.properties || !resolved?.rooms) {
+        throw new Error('File JSON không đúng định dạng MIT');
+      }
+      setData(resolved);
+      saveLocalData(resolved, passphraseRef.current);
       notify('Đã khôi phục dữ liệu từ file sao lưu!');
+      return resolved;
     },
     [notify]
   );
@@ -255,7 +342,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const resetDemoData = useCallback(() => {
     const seed = createSeedData();
     setData(seed);
-    saveLocalData(seed);
+    saveLocalData(seed, passphraseRef.current);
     notify('Đã khôi phục bộ dữ liệu mẫu ban đầu', 'info');
   }, [notify]);
 
@@ -439,6 +526,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         toasts,
         notify,
         dismissToast,
+        isLocked,
+        hasEncryption,
+        unlockApp,
+        lockApp,
+        enableEncryption,
+        disableEncryption,
+        exportBackupPayload,
         updateSettings,
         updateSyncConfig,
         testAndInitSheets,

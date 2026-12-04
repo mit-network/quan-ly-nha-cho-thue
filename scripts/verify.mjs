@@ -13,6 +13,15 @@ import {
   extractInlinePngFromVietQrSvg,
   renderContractText,
 } from '../src/utils/calculations.ts';
+import {
+  decryptJson,
+  decryptSensitiveAppData,
+  decryptText,
+  encryptJson,
+  encryptSensitiveAppData,
+  encryptText,
+  isEncryptedString,
+} from '../src/utils/crypto.ts';
 import { DEFAULT_CONTRACT_TEMPLATE, DEFAULT_EVN_TIERS, createSeedData } from '../src/data/seedData.ts';
 
 console.log('Running MIT verification suite...');
@@ -179,6 +188,30 @@ console.log('Running MIT verification suite...');
     buildCccdFileName('Nguyễn Văn A', 'front', dupTenants, 't3_new'),
     'Nguyễn Văn A (3) - CCCD mặt trước.jpg'
   );
+}
+
+// 6. AES-256-GCM encryption for sensitive personal & contract data
+{
+  const secret = 'MatKhauManh#2026';
+  const cipher = await encryptText('079097004512', secret);
+  assert.ok(isEncryptedString(cipher), 'Ciphertext must start with ENCv1:');
+  assert.notEqual(cipher, '079097004512');
+  assert.equal(await decryptText(cipher, secret), '079097004512');
+  await assert.rejects(() => decryptText(cipher, 'SaiMatKhau'), 'Wrong passphrase must fail');
+
+  const seed = createSeedData();
+  const encData = await encryptSensitiveAppData(seed, secret);
+  assert.ok(isEncryptedString(encData.tenants[0].cccdNumber), 'Tenant CCCD must be encrypted');
+  assert.ok(isEncryptedString(encData.settings.bank.accountNo), 'Bank account must be encrypted');
+  assert.ok(isEncryptedString(encData.contracts[0].customTerms), 'Contract terms must be encrypted');
+
+  const decData = await decryptSensitiveAppData(encData, secret);
+  assert.equal(decData.tenants[0].cccdNumber, seed.tenants[0].cccdNumber);
+  assert.equal(decData.settings.bank.accountNo, seed.settings.bank.accountNo);
+  assert.equal(decData.contracts[0].customTerms, seed.contracts[0].customTerms);
+
+  const env = await encryptJson({ ok: true }, secret);
+  assert.deepEqual(await decryptJson(env, secret), { ok: true });
 }
 
 console.log('ALL VERIFICATION CHECKS PASSED!');
