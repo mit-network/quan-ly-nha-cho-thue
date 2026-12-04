@@ -19,6 +19,7 @@ Never mark a feature `done` or claim completion until all checks pass with recor
 - Direct commands:
   - Unit & sync checks: `npm test` (`node scripts/verify.mjs`)
   - Typecheck & production bundle: `npm run build` (`tsc -b && vite build`)
+- **Release gate**: Always test locally first (`npm test`, `npm run build`, and local HTTP preview check). NEVER run `git push` or `cf deploy` until the user explicitly approves deploying after local verification.
 - After deploying, verify HTTP 200 on both live endpoints (`mit-network.github.io/quan-ly-nha-cho-thue/` and `quan-ly-nha-cho-thue.minhvh187.workers.dev`).
 
 ## End of Session

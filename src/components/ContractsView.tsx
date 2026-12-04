@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   CalendarClock,
   CheckCircle2,
+  Download,
   Droplets,
   Edit3,
   FileSignature,
@@ -17,6 +18,7 @@ import {
 import { useApp } from '../context/AppContext';
 import type { Contract, DepositStatus, ResidenceStatus, Tenant } from '../types';
 import {
+  buildContractWordHtml,
   daysUntil,
   formatCurrency,
   formatDateVN,
@@ -815,7 +817,7 @@ const ContractPrintModal: React.FC<{
   contract: Contract;
   onClose: () => void;
 }> = ({ contract, onClose }) => {
-  const { data } = useApp();
+  const { data, notify } = useApp();
   const room = data.rooms.find((r) => r.id === contract.roomId);
   const property = data.properties.find((p) => p.id === room?.propertyId);
   const tenants = data.tenants.filter((t) => t.contractId === contract.id);
@@ -841,6 +843,22 @@ const ContractPrintModal: React.FC<{
     setEditableText(generatedText);
   }, [generatedText]);
 
+  const handleDownloadWord = () => {
+    const html = buildContractWordHtml(
+      editableText,
+      data.settings.landlord.fullName,
+      representative?.fullName || ''
+    );
+    const blob = new Blob(['\ufeff', html], { type: 'application/msword;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `HopDong_${room?.roomCode || 'Phong'}_${getTodayIso()}.doc`;
+    a.click();
+    URL.revokeObjectURL(url);
+    notify('Đã tải file hợp đồng MS Word (.doc)!');
+  };
+
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 flex flex-col items-center justify-center p-2 sm:p-4 overflow-y-auto print:static print:bg-white print:p-0">
       {/* Toolbar */}
@@ -863,6 +881,12 @@ const ContractPrintModal: React.FC<{
                 <Edit3 className="w-3.5 h-3.5" /> Chỉnh sửa chữ trực tiếp
               </>
             )}
+          </button>
+          <button
+            onClick={handleDownloadWord}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold cursor-pointer"
+          >
+            <Download className="w-4 h-4" /> Lưu file Word (.doc)
           </button>
           <button
             onClick={() => {

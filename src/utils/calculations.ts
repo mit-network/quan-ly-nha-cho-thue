@@ -305,6 +305,55 @@ export function renderContractText(
   return output;
 }
 
+export function buildContractWordHtml(
+  contractText: string,
+  landlordName: string,
+  tenantName: string
+): string {
+  const esc = (s: string) =>
+    s
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  const bodyHtml = contractText
+    .split(/\r?\n/)
+    .map((line) => {
+      const t = line.trim();
+      if (!t) return '<p style="margin:0 0 6pt 0;">&nbsp;</p>';
+      if (/^(CỘNG HÒA|Độc lập|HỢP ĐỒNG|---+)/.test(t)) {
+        return `<p style="margin:2pt 0;text-align:center;font-weight:bold;">${esc(t)}</p>`;
+      }
+      if (/^(ĐIỀU\s+\d+|BÊN CHO THUÊ|BÊN THUÊ)/.test(t)) {
+        return `<p style="margin:8pt 0 3pt 0;font-weight:bold;">${esc(t)}</p>`;
+      }
+      return `<p style="margin:0 0 4pt 0;text-align:justify;">${esc(t)}</p>`;
+    })
+    .join('\n');
+
+  return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta charset="utf-8" />
+<style>
+  @page { size: A4; margin: 2cm 2cm 2cm 2.5cm; }
+  body { font-family: "Times New Roman", serif; font-size: 13pt; line-height: 1.5; color: #000; }
+  table.sig { width: 100%; border-collapse: collapse; margin-top: 28pt; }
+  table.sig td { width: 50%; text-align: center; vertical-align: top; }
+</style>
+</head>
+<body>
+${bodyHtml}
+<table class="sig">
+  <tr>
+    <td><strong>ĐẠI DIỆN BÊN CHO THUÊ (BÊN A)</strong><br/><em>(Ký và ghi rõ họ tên)</em><br/><br/><br/><br/><br/><strong>${esc(landlordName || '')}</strong></td>
+    <td><strong>ĐẠI DIỆN BÊN THUÊ (BÊN B)</strong><br/><em>(Ký và ghi rõ họ tên)</em><br/><br/><br/><br/><br/><strong>${esc(tenantName || '')}</strong></td>
+  </tr>
+</table>
+</body>
+</html>`;
+}
+
 export function buildCccdFileName(
   tenantName: string,
   side: 'front' | 'back',

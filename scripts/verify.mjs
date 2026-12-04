@@ -7,6 +7,7 @@ import {
 } from '../src/utils/stateSync.ts';
 import {
   buildCccdFileName,
+  buildContractWordHtml,
   buildVietQrUrl,
   calculateElectricCost,
   calculateWaterCost,
@@ -212,6 +213,19 @@ console.log('Running MIT verification suite...');
 
   const env = await encryptJson({ ok: true }, secret);
   assert.deepEqual(await decryptJson(env, secret), { ok: true });
+}
+
+// 7. MS Word contract export HTML escaping & structure
+{
+  const wordHtml = buildContractWordHtml(
+    'HỢP ĐỒNG THUÊ PHÒNG\nĐIỀU 1: <Test & "Quote">',
+    'Nguyễn Minh Quân',
+    'Trần Hoàng Nam'
+  );
+  assert.ok(wordHtml.includes('urn:schemas-microsoft-com:office:word'));
+  assert.ok(wordHtml.includes('&lt;Test &amp; &quot;Quote&quot;&gt;'));
+  assert.ok(wordHtml.includes('Nguyễn Minh Quân'));
+  assert.ok(wordHtml.includes('Trần Hoàng Nam'));
 }
 
 console.log('ALL VERIFICATION CHECKS PASSED!');
