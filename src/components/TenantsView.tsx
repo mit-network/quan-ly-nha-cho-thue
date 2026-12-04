@@ -453,7 +453,12 @@ const TenantFormModal: React.FC<{
     setUploadingSide(side);
     try {
       const compressed = await compressImageToDataUrl(file);
-      const safeName = buildCccdFileName(form.fullName || form.cccdNumber || form.id, side);
+      const safeName = buildCccdFileName(
+        form.fullName || form.cccdNumber || form.id,
+        side,
+        data.tenants,
+        form.id
+      );
       const finalUrl = await uploadTenantImage(safeName, compressed);
       setForm((prev) => ({
         ...prev,

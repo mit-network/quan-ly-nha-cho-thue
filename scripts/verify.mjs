@@ -142,7 +142,7 @@ console.log('Running MIT verification suite...');
   assert.ok(qr.includes('amount=4420000'));
 }
 
-// 5. CCCD filename sanitization & naming by tenant name
+// 5. CCCD filename sanitization, naming & duplicate-name numbering
 {
   assert.equal(
     buildCccdFileName('Nguyễn Văn A', 'front'),
@@ -153,6 +153,23 @@ console.log('Running MIT verification suite...');
     'Trần B - CCCD mặt sau.jpg'
   );
   assert.equal(buildCccdFileName('   ', 'front'), 'Khach_thue - CCCD mặt trước.jpg');
+
+  const dupTenants = [
+    { id: 't1', fullName: 'Nguyễn Văn A' },
+    { id: 't2', fullName: 'nguyễn văn a' },
+  ];
+  assert.equal(
+    buildCccdFileName('Nguyễn Văn A', 'front', dupTenants, 't1'),
+    'Nguyễn Văn A (1) - CCCD mặt trước.jpg'
+  );
+  assert.equal(
+    buildCccdFileName('Nguyễn Văn A', 'back', dupTenants, 't2'),
+    'Nguyễn Văn A (2) - CCCD mặt sau.jpg'
+  );
+  assert.equal(
+    buildCccdFileName('Nguyễn Văn A', 'front', dupTenants, 't3_new'),
+    'Nguyễn Văn A (3) - CCCD mặt trước.jpg'
+  );
 }
 
 console.log('ALL VERIFICATION CHECKS PASSED!');

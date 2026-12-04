@@ -279,13 +279,35 @@ export function renderContractText(
   return output;
 }
 
-export function buildCccdFileName(tenantName: string, side: 'front' | 'back'): string {
-  const clean = (tenantName || 'Khach_thue')
-    .replace(/[\\/:*?"<>|]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim() || 'Khach_thue';
+export function buildCccdFileName(
+  tenantName: string,
+  side: 'front' | 'back',
+  existingTenants: Pick<Tenant, 'id' | 'fullName'>[] = [],
+  currentTenantId?: string
+): string {
+  const clean =
+    (tenantName || 'Khach_thue')
+      .replace(/[\\/:*?"<>|]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim() || 'Khach_thue';
+  const norm = clean.toLowerCase();
+  const sameName = existingTenants.filter(
+    (t) =>
+      (t.fullName || '')
+        .replace(/[\\/:*?"<>|]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase() === norm
+  );
+  const hasOtherSameName = sameName.some((t) => t.id !== currentTenantId);
+  let displayName = clean;
+  if (hasOtherSameName) {
+    const idx = sameName.findIndex((t) => t.id === currentTenantId);
+    const seq = idx >= 0 ? idx + 1 : sameName.length + 1;
+    displayName = `${clean} (${seq})`;
+  }
   const suffix = side === 'front' ? 'CCCD mặt trước' : 'CCCD mặt sau';
-  return `${clean} - ${suffix}.jpg`;
+  return `${displayName} - ${suffix}.jpg`;
 }
 
 export async function compressImageToDataUrl(
