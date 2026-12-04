@@ -13,7 +13,16 @@
  */
 
 const MY_SECRET_PIN = '123456'; // <-- ĐỔI MÃ PIN BẢO MẬT CỦA BẠN TẠI ĐÂY
-const DRIVE_FOLDER_NAME = 'TroPro_HoSo_CCCD';
+// Đường dẫn trong My Drive tương ứng G:\My Drive\IT\AI\Antigravity\Projects\Quan ly nha cho thue\Info\Ảnh CCCD
+const DRIVE_FOLDER_PATH = [
+  'IT',
+  'AI',
+  'Antigravity',
+  'Projects',
+  'Quan ly nha cho thue',
+  'Info',
+  'Ảnh CCCD',
+];
 
 const SHEET_SCHEMAS = {
   Settings: ['key', 'json_value', 'updated_at'],
@@ -352,6 +361,15 @@ function writeTable_(ss, sheetName, records) {
   sheet.getRange(2, 1, rows.length, headers.length).setValues(rows);
 }
 
+function getOrCreateFolderByPath_(segments) {
+  let current = DriveApp.getRootFolder();
+  for (let i = 0; i < segments.length; i++) {
+    const it = current.getFoldersByName(segments[i]);
+    current = it.hasNext() ? it.next() : current.createFolder(segments[i]);
+  }
+  return current;
+}
+
 function saveBase64ImageToDrive_(fileName, dataUrl) {
   if (!dataUrl || dataUrl.indexOf('base64,') === -1) {
     throw new Error('Dữ liệu ảnh không hợp lệ.');
@@ -360,10 +378,14 @@ function saveBase64ImageToDrive_(fileName, dataUrl) {
   const mimeMatch = parts[0].match(/data:(.*?);/);
   const mimeType = mimeMatch ? mimeMatch[1] : 'image/jpeg';
   const bytes = Utilities.base64Decode(parts[1]);
-  const blob = Utilities.newBlob(bytes, mimeType, fileName || 'cccd_' + Date.now() + '.jpg');
+  const finalName = fileName || 'Khach_thue - CCCD.jpg';
+  const blob = Utilities.newBlob(bytes, mimeType, finalName);
 
-  const folders = DriveApp.getFoldersByName(DRIVE_FOLDER_NAME);
-  const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(DRIVE_FOLDER_NAME);
+  const folder = getOrCreateFolderByPath_(DRIVE_FOLDER_PATH);
+  const existing = folder.getFilesByName(finalName);
+  while (existing.hasNext()) {
+    existing.next().setTrashed(true);
+  }
   const file = folder.createFile(blob);
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
   return 'https://lh3.googleusercontent.com/d/' + file.getId();

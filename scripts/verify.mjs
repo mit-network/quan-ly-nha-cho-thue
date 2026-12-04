@@ -6,6 +6,7 @@ import {
   applySaveRoom,
 } from '../src/utils/stateSync.ts';
 import {
+  buildCccdFileName,
   buildVietQrUrl,
   calculateElectricCost,
   calculateWaterCost,
@@ -139,6 +140,19 @@ console.log('Running MIT verification suite...');
   const qr = buildVietQrUrl(data.settings, 4420000, 'TT P101 T12/2026');
   assert.ok(qr.includes('img.vietqr.io/image/MB-0909123456-compact2.png'));
   assert.ok(qr.includes('amount=4420000'));
+}
+
+// 5. CCCD filename sanitization & naming by tenant name
+{
+  assert.equal(
+    buildCccdFileName('Nguyễn Văn A', 'front'),
+    'Nguyễn Văn A - CCCD mặt trước.jpg'
+  );
+  assert.equal(
+    buildCccdFileName('Trần / B: *? ', 'back'),
+    'Trần B - CCCD mặt sau.jpg'
+  );
+  assert.equal(buildCccdFileName('   ', 'front'), 'Khach_thue - CCCD mặt trước.jpg');
 }
 
 console.log('ALL VERIFICATION CHECKS PASSED!');

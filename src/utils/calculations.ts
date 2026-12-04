@@ -279,6 +279,15 @@ export function renderContractText(
   return output;
 }
 
+export function buildCccdFileName(tenantName: string, side: 'front' | 'back'): string {
+  const clean = (tenantName || 'Khach_thue')
+    .replace(/[\\/:*?"<>|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim() || 'Khach_thue';
+  const suffix = side === 'front' ? 'CCCD mặt trước' : 'CCCD mặt sau';
+  return `${clean} - ${suffix}.jpg`;
+}
+
 export async function compressImageToDataUrl(
   file: File,
   maxWidth = 1100,

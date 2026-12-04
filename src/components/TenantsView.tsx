@@ -14,6 +14,7 @@ import {
 import { useApp } from '../context/AppContext';
 import type { ResidenceStatus, Tenant } from '../types';
 import {
+  buildCccdFileName,
   compressImageToDataUrl,
   daysUntil,
   formatDateVN,
@@ -452,7 +453,7 @@ const TenantFormModal: React.FC<{
     setUploadingSide(side);
     try {
       const compressed = await compressImageToDataUrl(file);
-      const safeName = `CCCD_${side}_${form.cccdNumber || form.id}_${Date.now()}.jpg`;
+      const safeName = buildCccdFileName(form.fullName || form.cccdNumber || form.id, side);
       const finalUrl = await uploadTenantImage(safeName, compressed);
       setForm((prev) => ({
         ...prev,
