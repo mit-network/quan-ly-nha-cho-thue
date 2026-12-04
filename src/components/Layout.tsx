@@ -64,11 +64,11 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
       {/* Desktop Sidebar */}
       <aside className="no-print hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-white border-r border-slate-200 z-30">
         <div className="px-5 py-5 border-b border-slate-100 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-teal-600 text-white flex items-center justify-center font-extrabold text-lg shadow-sm">
-            TP
+          <div className="w-10 h-10 rounded-xl bg-teal-600 text-white flex items-center justify-center font-extrabold text-sm tracking-tight shadow-sm">
+            MIT
           </div>
           <div>
-            <div className="font-bold text-slate-900 leading-tight">TrọPro</div>
+            <div className="font-bold text-slate-900 leading-tight">MIT</div>
             <div className="text-xs text-slate-500">Quản lý nhà cho thuê</div>
           </div>
         </div>
@@ -137,11 +137,11 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         {/* Mobile Header */}
         <header className="no-print lg:hidden sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-teal-600 text-white flex items-center justify-center font-bold text-sm">
-              TP
+            <div className="w-8 h-8 rounded-lg bg-teal-600 text-white flex items-center justify-center font-extrabold text-xs tracking-tight">
+              MIT
             </div>
             <div>
-              <div className="font-bold text-sm text-slate-900 leading-none">TrọPro</div>
+              <div className="font-bold text-sm text-slate-900 leading-none">MIT</div>
               <div className="text-[11px] text-slate-500 mt-0.5">
                 {NAV_ITEMS.find((i) => i.key === activeTab)?.label}
               </div>

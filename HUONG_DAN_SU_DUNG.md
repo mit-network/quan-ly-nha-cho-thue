@@ -1,6 +1,6 @@
-# Hướng Dẫn Sử Dụng TrọPro (Từng Bước Chi Tiết)
+# Hướng Dẫn Sử Dụng MIT (Từng Bước Chi Tiết)
 
-**TrọPro** là ứng dụng web quản lý nhà trọ & nhà cho thuê miễn phí hạ tầng, dùng mượt trên cả **điện thoại** và **máy tính**, lưu trữ dữ liệu trên **Google Sheets** và ảnh CCCD trên **Google Drive** của chính bạn.
+**MIT** là ứng dụng web quản lý nhà trọ & nhà cho thuê miễn phí hạ tầng, dùng mượt trên cả **điện thoại** và **máy tính**, lưu trữ dữ liệu trên **Google Sheets** và ảnh CCCD trên **Google Drive** của chính bạn.
 
 ---
 
@@ -16,7 +16,7 @@
 
 1. Truy cập [sheets.google.com](https://sheets.google.com) và tạo 1 bảng tính mới (ví dụ đặt tên: `DuLieu_NhaTro`).
 2. Trên thanh menu Google Sheets, chọn **Tiện ích mở rộng (Extensions)** → **Apps Script**.
-3. Xóa toàn bộ code mẫu đang có → mở trang web **TrọPro** → vào mục **Cài đặt & Sheets** → bấm nút **Copy mã Code.gs** rồi dán vào trình soạn thảo Apps Script.
+3. Xóa toàn bộ code mẫu đang có → mở trang web **MIT** → vào mục **Cài đặt & Sheets** → bấm nút **Copy mã Code.gs** rồi dán vào trình soạn thảo Apps Script.
 4. Sửa dòng đầu tiên:
    ```js
    const MY_SECRET_PIN = '123456'; // Đổi thành mã PIN bí mật của riêng bạn
@@ -27,7 +27,7 @@
    - **Thực thi với tư cách (Execute as)**: chọn **Tôi (Me)**.
    - **Người có quyền truy cập (Who has access)**: chọn **Bất kỳ ai (Anyone)** *(an toàn tuyệt đối vì mọi yêu cầu đọc/ghi đều yêu cầu đúng `MY_SECRET_PIN`)*.
    - Bấm **Triển khai** → cấp quyền tài khoản Google (nếu hiện cảnh báo *"Google chưa xác minh ứng dụng này"*, bấm **Nâng cao / Advanced** → **Đi tới ... (không an toàn)** → **Cho phép**).
-6. Copy **URL ứng dụng web** (`https://script.google.com/macros/s/.../exec`), quay lại tab **Cài đặt & Sheets** của TrọPro:
+6. Copy **URL ứng dụng web** (`https://script.google.com/macros/s/.../exec`), quay lại tab **Cài đặt & Sheets** của MIT:
    - Dán URL vào ô **URL Google Apps Script Web App**.
    - Nhập đúng **Mã PIN bảo mật** vừa đặt ở bước 4.
    - Bấm **Kiểm tra & Khởi tạo bảng** (hệ thống tự tạo đủ 6 tab: `Settings`, `Properties`, `Rooms`, `Contracts`, `Tenants`, `Invoices`).

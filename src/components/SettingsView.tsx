@@ -75,7 +75,7 @@ export const SettingsView: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `TroPro_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `MIT_Backup_${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
     notify('Đã tải xuống file sao lưu JSON!');
@@ -88,7 +88,7 @@ export const SettingsView: React.FC = () => {
       try {
         const parsed = JSON.parse(String(reader.result)) as AppData;
         if (!parsed.properties || !parsed.rooms) {
-          throw new Error('File JSON không đúng định dạng TrọPro');
+          throw new Error('File JSON không đúng định dạng MIT');
         }
         importFullData(parsed);
         setForm(parsed.settings);

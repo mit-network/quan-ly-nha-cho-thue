@@ -1,4 +1,4 @@
-# TrọPro — Web App Quản Lý Nhà Trọ & Nhà Cho Thuê
+# MIT — Web App Quản Lý Nhà Trọ & Nhà Cho Thuê
 
 Ứng dụng web quản lý nhà trọ / nhà cho thuê miễn phí hạ tầng, tối ưu cho cả **điện thoại** và **máy tính**, đồng bộ dữ liệu trực tiếp qua **Google Sheets & Google Drive** (hoặc dùng cục bộ ngay trên trình duyệt).
 
@@ -36,4 +36,4 @@ npm run dev
 3. Chọn **Triển khai (Deploy) → Tùy chọn triển khai mới → Ứng dụng web (Web app)**:
    - Thực thi với tư cách: **Tôi (Me)**
    - Người có quyền truy cập: **Bất kỳ ai (Anyone)**
-   - Copy URL Web App dán vào mục **Cài đặt & Sheets** trong ứng dụng TrọPro và bấm **Kiểm tra & Khởi tạo bảng**.
+   - Copy URL Web App dán vào mục **Cài đặt & Sheets** trong ứng dụng MIT và bấm **Kiểm tra & Khởi tạo bảng**.
