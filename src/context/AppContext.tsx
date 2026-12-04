@@ -12,6 +12,12 @@ import type {
 } from '../types';
 import { createSeedData } from '../data/seedData';
 import {
+  applyDeleteContract,
+  applySaveContract,
+  applySaveProperty,
+  applySaveRoom,
+} from '../utils/stateSync';
+import {
   initGoogleSheets,
   loadLocalData,
   loadSyncConfig,
@@ -49,15 +55,15 @@ interface AppContextValue {
   resetDemoData: () => void;
 
   // Properties
-  saveProperty: (prop: Property) => void;
+  saveProperty: (prop: Property, applyDefaultsToRooms?: boolean) => void;
   deleteProperty: (propertyId: string) => void;
 
   // Rooms
-  saveRoom: (room: Room) => void;
+  saveRoom: (room: Room, options?: { syncActiveContract?: boolean }) => void;
   deleteRoom: (roomId: string) => void;
 
   // Contracts
-  saveContract: (contract: Contract) => void;
+  saveContract: (contract: Contract, representativeTenant?: Tenant | null) => void;
   endContract: (contractId: string, refundDeposit: boolean) => void;
   deleteContract: (contractId: string) => void;
 
@@ -255,17 +261,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Properties CRUD
   const saveProperty = useCallback(
-    (prop: Property) => {
-      commitData((prev) => {
-        const exists = prev.properties.some((p) => p.id === prop.id);
-        return {
-          ...prev,
-          properties: exists
-            ? prev.properties.map((p) => (p.id === prop.id ? prop : p))
-            : [...prev.properties, prop],
-        };
-      });
-      notify(`Đã lưu khu nhà "${prop.name}"`);
+    (prop: Property, applyDefaultsToRooms = false) => {
+      commitData((prev) => applySaveProperty(prev, prop, applyDefaultsToRooms));
+      notify(
+        applyDefaultsToRooms
+          ? `Đã lưu khu nhà "${prop.name}" và đồng bộ giá điện nước tới các phòng`
+          : `Đã lưu khu nhà "${prop.name}"`
+      );
     },
     [commitData, notify]
   );
@@ -292,17 +294,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Rooms CRUD
   const saveRoom = useCallback(
-    (room: Room) => {
-      commitData((prev) => {
-        const exists = prev.rooms.some((r) => r.id === room.id);
-        return {
-          ...prev,
-          rooms: exists
-            ? prev.rooms.map((r) => (r.id === room.id ? room : r))
-            : [...prev.rooms, room],
-        };
-      });
-      notify(`Đã lưu phòng ${room.roomCode}`);
+    (room: Room, options?: { syncActiveContract?: boolean }) => {
+      commitData((prev) => applySaveRoom(prev, room, options));
+      notify(`Đã lưu cấu hình phòng ${room.roomCode} và đồng bộ hợp đồng`);
     },
     [commitData, notify]
   );
@@ -323,25 +317,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Contracts CRUD
   const saveContract = useCallback(
-    (contract: Contract) => {
-      commitData((prev) => {
-        const exists = prev.contracts.some((c) => c.id === contract.id);
-        const nextContracts = exists
-          ? prev.contracts.map((c) => (c.id === contract.id ? contract : c))
-          : [...prev.contracts, contract];
-
-        const nextRooms = prev.rooms.map((r) => {
-          if (r.id !== contract.roomId) return r;
-          return {
-            ...r,
-            status: contract.status === 'active' ? ('occupied' as const) : r.status,
-            baseRent: contract.monthlyRent,
-          };
-        });
-
-        return { ...prev, contracts: nextContracts, rooms: nextRooms };
-      });
-      notify('Đã lưu hợp đồng thuê phòng');
+    (contract: Contract, representativeTenant?: Tenant | null) => {
+      commitData((prev) => applySaveContract(prev, contract, representativeTenant));
+      notify('Đã lưu hợp đồng, thông tin Bên B và đồng bộ phòng');
     },
     [commitData, notify]
   );
@@ -374,11 +352,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteContract = useCallback(
     (contractId: string) => {
-      commitData((prev) => ({
-        ...prev,
-        contracts: prev.contracts.filter((c) => c.id !== contractId),
-      }));
-      notify('Đã xóa hợp đồng', 'info');
+      commitData((prev) => applyDeleteContract(prev, contractId));
+      notify('Đã xóa hợp đồng và cập nhật trạng thái phòng', 'info');
     },
     [commitData, notify]
   );

@@ -1,0 +1,66 @@
+{
+  "project": "MIT — Quản Lý Nhà Trọ & Nhà Cho Thuê",
+  "activeFeatureId": null,
+  "features": [
+    {
+      "id": "F-01",
+      "name": "MVP UI 6 màn hình, tính điện nước & VietQR",
+      "description": "6 màn hình (Tổng quan, Khu nhà & Phòng, Điện nước & Hóa đơn, Hợp đồng & Cọc, Khách & Tạm trú, Cài đặt & Sheets), điện cố định & 6 bậc EVN + VAT, nước đồng hồ/người/phòng, xuất phiếu thu VietQR PNG/PDF.",
+      "status": "done",
+      "dependencies": [],
+      "doneCriteria": [
+        "6 màn hình hoạt động đầy đủ và responsive mobile/desktop",
+        "Tính điện cố định và 6 bậc EVN + VAT, nước đồng hồ/người/phòng, xuất phiếu thu VietQR PNG/PDF"
+      ],
+      "evidence": "npm test passed + tsc -b && vite build passed (0 errors)"
+    },
+    {
+      "id": "F-02",
+      "name": "Backend Google Sheets & Google Drive Apps Script",
+      "description": "Tích hợp google-apps-script/Code.gs hỗ trợ init 6 tab, đồng bộ pull/push 2 chiều, xác thực mã PIN và upload ảnh CCCD 2 mặt lên Google Drive.",
+      "status": "done",
+      "dependencies": ["F-01"],
+      "doneCriteria": [
+        "Code.gs hỗ trợ init 6 tab, pull/push 2 chiều, xác thực PIN và upload ảnh CCCD lên Drive",
+        "Cài đặt UI có nút Copy mã Code.gs 1 chạm và hướng dẫn 3 bước"
+      ],
+      "evidence": "google-apps-script/Code.gs bundled via Vite ?raw and verified in production build"
+    },
+    {
+      "id": "F-03",
+      "name": "Deploy Cloudflare Workers & GitHub Pages (Thương hiệu MIT)",
+      "description": "Lưu trữ mã nguồn trên GitHub mit-network/quan-ly-nha-cho-thue kèm GitHub Actions tự build/deploy Pages, đổi thương hiệu sang MIT và deploy lên Cloudflare Workers Static Assets.",
+      "status": "done",
+      "dependencies": ["F-01", "F-02"],
+      "doneCriteria": [
+        "GitHub Actions tự build & deploy Pages thành công",
+        "Xác minh HTTP 200 và tiêu đề MIT trên cả Cloudflare và GitHub Pages"
+      ],
+      "evidence": "CF_HAS_MIT=true GH_HAS_MIT=true (commit 5a19982, CF Version bcb79723)"
+    },
+    {
+      "id": "F-04",
+      "name": "Biểu mẫu Bên B & đồng bộ 2 chiều Phòng - Hợp đồng - Khách",
+      "description": "Bổ sung đầy đủ biểu mẫu Bên B (Họ tên, CCCD, ngày/nơi cấp, ngày sinh, SĐT, thường trú, biển số xe, tạm trú) ngay trong Hợp đồng và chuẩn hóa đồng bộ 2 chiều qua src/utils/stateSync.ts.",
+      "status": "done",
+      "dependencies": ["F-01"],
+      "doneCriteria": [
+        "ContractFormModal có đầy đủ biểu mẫu điền thông tin Bên B và hiển thị cấu hình điện/nước/dịch vụ của phòng",
+        "Cấu hình phòng đồng bộ 2 chiều giá thuê & trạng thái với Hợp đồng & Cọc qua src/utils/stateSync.ts",
+        "npm test và npm run build đều pass 100%"
+      ],
+      "evidence": "npm test: ALL VERIFICATION CHECKS PASSED!; npm run build: tsc -b && vite build (built in 4.17s, 0 errors)"
+    },
+    {
+      "id": "F-05",
+      "name": "Project Harness chuẩn hóa (5 subsystems)",
+      "description": "Thiết lập AGENTS.md, feature_list.json, progress.md, init.sh, session-handoff.md và script verify.mjs đạt chuẩn audit harness-creator.",
+      "status": "done",
+      "dependencies": ["F-04"],
+      "doneCriteria": [
+        "Đủ 5 subsystem harness và đạt validate-harness.mjs 100/100"
+      ],
+      "evidence": "validate-harness.mjs passed all 5 subsystems (100/100)"
+    }
+  ]
+}

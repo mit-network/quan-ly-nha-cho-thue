@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CalendarClock,
   CheckCircle2,
+  Droplets,
   Edit3,
   FileSignature,
   LogOut,
@@ -9,10 +10,12 @@ import {
   Printer,
   RefreshCw,
   Trash2,
+  UserCheck,
   X,
+  Zap,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import type { Contract, DepositStatus } from '../types';
+import type { Contract, DepositStatus, ResidenceStatus, Tenant } from '../types';
 import {
   daysUntil,
   formatCurrency,
@@ -26,13 +29,18 @@ export const ContractsView: React.FC = () => {
   const { data, saveContract, endContract, deleteContract, notify } = useApp();
   const [statusFilter, setStatusFilter] = useState<'active' | 'ended' | 'all'>('active');
   const [editingContract, setEditingContract] = useState<Contract | null>(null);
-  const [printingContract, setPrintingContract] = useState<Contract | null>(null);
+  const [printingContractId, setPrintingContractId] = useState<string | null>(null);
 
   const filteredContracts = useMemo(() => {
     return data.contracts
       .filter((c) => (statusFilter === 'all' ? true : c.status === statusFilter))
       .sort((a, b) => a.endDate.localeCompare(b.endDate));
   }, [data.contracts, statusFilter]);
+
+  const printingContract = useMemo(
+    () => data.contracts.find((c) => c.id === printingContractId) || null,
+    [data.contracts, printingContractId]
+  );
 
   const openNewContract = () => {
     const vacantRoom = data.rooms.find((r) => r.status === 'vacant') || data.rooms[0];
@@ -71,7 +79,9 @@ export const ContractsView: React.FC = () => {
       'Xác nhận thanh lý hợp đồng và chuyển phòng sang trạng thái Trống?'
     );
     if (!ok) return;
-    const refund = window.confirm('Bạn đã hoàn trả tiền đặt cọc cho khách thuê chưa? (OK = Đã hoàn cọc)');
+    const refund = window.confirm(
+      'Bạn đã hoàn trả tiền đặt cọc cho khách thuê chưa? (OK = Đã hoàn cọc)'
+    );
     endContract(c.id, refund);
   };
 
@@ -81,7 +91,7 @@ export const ContractsView: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Hợp đồng & Tiền cọc</h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Theo dõi tiền cọc, ngày hết hạn và in hợp đồng mẫu tự điền thông tin
+            Điền đầy đủ thông tin Bên B (bên thuê), theo dõi cọc, đồng bộ cấu hình phòng & in hợp đồng A4
           </p>
         </div>
         <button
@@ -137,7 +147,7 @@ export const ContractsView: React.FC = () => {
                 key={contract.id}
                 className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4"
               >
-                <div className="space-y-2 flex-1">
+                <div className="space-y-2.5 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center gap-1.5 text-base font-extrabold text-slate-900">
                       <FileSignature className="w-4 h-4 text-teal-600" />
@@ -165,12 +175,15 @@ export const ContractsView: React.FC = () => {
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1 text-xs">
                     <div>
-                      <div className="text-slate-400">Đại diện ký HĐ</div>
+                      <div className="text-slate-400">Bên B (Đại diện ký HĐ)</div>
                       <div className="font-semibold text-slate-800 mt-0.5">
-                        {rep?.fullName || 'Chưa gắn khách'} ({contract.numOccupants} ng)
+                        {rep?.fullName || 'Chưa điền Bên B'} ({contract.numOccupants} ng)
                       </div>
                       {rep?.cccdNumber && (
                         <div className="text-[11px] text-slate-500">CCCD: {rep.cccdNumber}</div>
+                      )}
+                      {rep?.phone && (
+                        <div className="text-[11px] text-slate-500">SĐT: {rep.phone}</div>
                       )}
                     </div>
                     <div>
@@ -202,12 +215,40 @@ export const ContractsView: React.FC = () => {
                       </div>
                     </div>
                   </div>
+
+                  {/* Synced Room Utility Config Badges */}
+                  {room && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px]">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 font-medium">
+                        <Zap className="w-3 h-3" />
+                        {room.electricMode === 'tiered'
+                          ? `Điện bậc thang EVN (+${data.settings.electricVatPercent}% VAT)`
+                          : `Điện ${formatCurrency(room.electricPrice)}/kWh`}
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 font-medium">
+                        <Droplets className="w-3 h-3" />
+                        {room.waterMode === 'meter'
+                          ? `Nước ${formatCurrency(room.waterPrice)}/m³`
+                          : room.waterMode === 'per_person'
+                          ? `Nước ${formatCurrency(room.waterPrice)}/người`
+                          : `Nước ${formatCurrency(room.waterPrice)}/phòng`}
+                      </span>
+                      {room.services.map((s) => (
+                        <span
+                          key={s.id}
+                          className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-medium"
+                        >
+                          {s.name}: {formatCurrency(s.amount)}/{s.unit === 'person' ? 'ng' : 'phòng'}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Actions */}
                 <div className="flex flex-wrap items-center gap-2 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-100">
                   <button
-                    onClick={() => setPrintingContract(contract)}
+                    onClick={() => setPrintingContractId(contract.id)}
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 text-xs font-bold border border-teal-200 cursor-pointer"
                   >
                     <Printer className="w-3.5 h-3.5" />
@@ -218,7 +259,7 @@ export const ContractsView: React.FC = () => {
                     className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold border border-slate-200 cursor-pointer"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
-                    Sửa
+                    Sửa HĐ & Bên B
                   </button>
                   {contract.status === 'active' && (
                     <>
@@ -245,14 +286,14 @@ export const ContractsView: React.FC = () => {
         </div>
       )}
 
-      {/* Edit / Create Contract Modal */}
+      {/* Edit / Create Contract Modal (Includes Full Party B Form) */}
       {editingContract && (
         <ContractFormModal
           contract={editingContract}
           isExisting={data.contracts.some((c) => c.id === editingContract.id)}
           onClose={() => setEditingContract(null)}
-          onSave={(c) => {
-            saveContract(c);
+          onSave={(c, rep) => {
+            saveContract(c, rep);
             setEditingContract(null);
           }}
           onDelete={(id) => {
@@ -268,24 +309,58 @@ export const ContractsView: React.FC = () => {
       {printingContract && (
         <ContractPrintModal
           contract={printingContract}
-          onClose={() => setPrintingContract(null)}
+          onClose={() => setPrintingContractId(null)}
         />
       )}
     </div>
   );
 };
 
-// ---------------- Contract Form Modal ----------------
+// ---------------- Contract + Party B Form Modal ----------------
 
 const ContractFormModal: React.FC<{
   contract: Contract;
   isExisting: boolean;
   onClose: () => void;
-  onSave: (c: Contract) => void;
+  onSave: (c: Contract, representative: Tenant | null) => void;
   onDelete: (id: string) => void;
 }> = ({ contract, isExisting, onClose, onSave, onDelete }) => {
   const { data } = useApp();
   const [form, setForm] = useState<Contract>(contract);
+
+  // Find existing representative tenant for this contract
+  const existingRep = useMemo(() => {
+    const linked = data.tenants.filter((t) => t.contractId === contract.id);
+    return linked.find((t) => t.isRepresentative) || linked[0] || null;
+  }, [data.tenants, contract.id]);
+
+  const [partyB, setPartyB] = useState<Tenant>(() =>
+    existingRep
+      ? { ...existingRep }
+      : {
+          id: uid('tn'),
+          contractId: contract.id,
+          roomId: contract.roomId,
+          fullName: '',
+          phone: '',
+          dob: '',
+          gender: 'Nam',
+          cccdNumber: '',
+          cccdIssueDate: '',
+          cccdIssuePlace: 'Cục CS QLHC về TTXH',
+          permanentAddress: '',
+          licensePlate: '',
+          isRepresentative: true,
+          cccdFrontUrl: '',
+          cccdBackUrl: '',
+          residenceStatus: 'unregistered',
+          residenceStartDate: '',
+          residenceExpiryDate: '',
+          residenceNote: '',
+        }
+  );
+
+  const selectedRoom = data.rooms.find((r) => r.id === form.roomId);
 
   const handleRoomChange = (roomId: string) => {
     const rm = data.rooms.find((r) => r.id === roomId);
@@ -295,172 +370,409 @@ const ContractFormModal: React.FC<{
       monthlyRent: rm ? rm.baseRent : prev.monthlyRent,
       depositAmount: !isExisting && rm ? rm.baseRent : prev.depositAmount,
     }));
+    setPartyB((prev) => ({ ...prev, roomId }));
+  };
+
+  const handlePickExistingTenant = (tenantId: string) => {
+    if (!tenantId) return;
+    const found = data.tenants.find((t) => t.id === tenantId);
+    if (found) {
+      setPartyB({
+        ...found,
+        contractId: form.id,
+        roomId: form.roomId,
+        isRepresentative: true,
+      });
+    }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.roomId) return;
+    const repToSave = partyB.fullName.trim()
+      ? {
+          ...partyB,
+          contractId: form.id,
+          roomId: form.roomId,
+          isRepresentative: true,
+        }
+      : null;
+    onSave(form, repToSave);
   };
 
   return (
     <div className="no-print fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto shadow-xl">
-        <div className="sticky top-0 bg-white px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-          <h3 className="font-bold text-lg text-slate-900">
-            {isExisting ? 'Chỉnh sửa hợp đồng' : 'Tạo hợp đồng thuê phòng'}
-          </h3>
-          <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer">
+      <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto shadow-xl">
+        <div className="sticky top-0 bg-white px-5 py-4 border-b border-slate-100 flex items-center justify-between z-10">
+          <div>
+            <h3 className="font-bold text-lg text-slate-900">
+              {isExisting ? 'Chỉnh sửa Hợp đồng & Thông tin Bên B' : 'Tạo Hợp đồng thuê phòng mới'}
+            </h3>
+            <p className="text-xs text-slate-500">
+              Đồng bộ tự động giữa Cấu hình phòng, Hợp đồng & Cọc và Hồ sơ khách thuê
+            </p>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
+          >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!form.roomId) return;
-            onSave(form);
-          }}
-          className="p-5 space-y-4"
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Phòng *</label>
-              <select
-                required
-                value={form.roomId}
-                onChange={(e) => handleRoomChange(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"
-              >
-                {data.rooms.map((r) => {
-                  const p = data.properties.find((x) => x.id === r.propertyId);
-                  return (
-                    <option key={r.id} value={r.id}>
-                      {r.roomCode} — {p?.name || ''}
-                    </option>
-                  );
-                })}
-              </select>
+        <form onSubmit={handleSubmit} className="p-5 space-y-5">
+          {/* Section 1: Contract & Room */}
+          <div className="space-y-3">
+            <div className="text-xs font-bold uppercase tracking-wide text-teal-700">
+              1. Thông tin Phòng, Tiền thuê & Tiền cọc
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Trạng thái hợp đồng
-              </label>
-              <select
-                value={form.status}
-                onChange={(e) =>
-                  setForm({ ...form, status: e.target.value as Contract['status'] })
-                }
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"
-              >
-                <option value="active">Đang hiệu lực</option>
-                <option value="ended">Đã thanh lý</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Ngày bắt đầu</label>
-              <input
-                type="date"
-                required
-                value={form.startDate}
-                onChange={(e) => setForm({ ...form, startDate: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Ngày kết thúc</label>
-              <input
-                type="date"
-                required
-                value={form.endDate}
-                onChange={(e) => setForm({ ...form, endDate: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Giá thuê hàng tháng (đ)
-              </label>
-              <input
-                type="number"
-                value={form.monthlyRent}
-                onChange={(e) => setForm({ ...form, monthlyRent: Number(e.target.value) || 0 })}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Tiền đặt cọc (đ)
-              </label>
-              <input
-                type="number"
-                value={form.depositAmount}
-                onChange={(e) => setForm({ ...form, depositAmount: Number(e.target.value) || 0 })}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Trạng thái tiền cọc
-              </label>
-              <select
-                value={form.depositStatus}
-                onChange={(e) =>
-                  setForm({ ...form, depositStatus: e.target.value as DepositStatus })
-                }
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"
-              >
-                <option value="paid">Đã nhận cọc</option>
-                <option value="unpaid">Chưa đóng cọc</option>
-                <option value="refunded">Đã hoàn trả cọc</option>
-              </select>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Số người</label>
-                <input
-                  type="number"
-                  min={1}
-                  value={form.numOccupants}
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Phòng *</label>
+                <select
+                  required
+                  value={form.roomId}
+                  onChange={(e) => handleRoomChange(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"
+                >
+                  {data.rooms.map((r) => {
+                    const p = data.properties.find((x) => x.id === r.propertyId);
+                    return (
+                      <option key={r.id} value={r.id}>
+                        {r.roomCode} — {p?.name || ''} ({formatCurrency(r.baseRent)})
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Trạng thái hợp đồng
+                </label>
+                <select
+                  value={form.status}
                   onChange={(e) =>
-                    setForm({ ...form, numOccupants: Math.max(1, Number(e.target.value) || 1) })
+                    setForm({ ...form, status: e.target.value as Contract['status'] })
                   }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"
+                >
+                  <option value="active">Đang hiệu lực</option>
+                  <option value="ended">Đã thanh lý</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Ngày bắt đầu
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={form.startDate}
+                  onChange={(e) => setForm({ ...form, startDate: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Ngày thu</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Ngày kết thúc
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={form.endDate}
+                  onChange={(e) => setForm({ ...form, endDate: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Giá thuê hàng tháng (đ) — tự đồng bộ sang Phòng
+                </label>
                 <input
                   type="number"
-                  min={1}
-                  max={31}
-                  value={form.paymentDay}
+                  value={form.monthlyRent}
+                  onChange={(e) => setForm({ ...form, monthlyRent: Number(e.target.value) || 0 })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Tiền đặt cọc (đ)
+                </label>
+                <input
+                  type="number"
+                  value={form.depositAmount}
+                  onChange={(e) => setForm({ ...form, depositAmount: Number(e.target.value) || 0 })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Trạng thái tiền cọc
+                </label>
+                <select
+                  value={form.depositStatus}
                   onChange={(e) =>
-                    setForm({
-                      ...form,
-                      paymentDay: Math.min(31, Math.max(1, Number(e.target.value) || 5)),
+                    setForm({ ...form, depositStatus: e.target.value as DepositStatus })
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"
+                >
+                  <option value="paid">Đã nhận cọc</option>
+                  <option value="unpaid">Chưa đóng cọc</option>
+                  <option value="refunded">Đã hoàn trả cọc</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Số người
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={form.numOccupants}
+                    onChange={(e) =>
+                      setForm({ ...form, numOccupants: Math.max(1, Number(e.target.value) || 1) })
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Ngày thu
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={31}
+                    value={form.paymentDay}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        paymentDay: Math.min(31, Math.max(1, Number(e.target.value) || 5)),
+                      })
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Live synced room utility config preview */}
+            {selectedRoom && (
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-700 space-y-1">
+                <div className="font-bold text-slate-800">
+                  Cấu hình điện / nước / dịch vụ đang áp dụng từ Phòng {selectedRoom.roomCode}:
+                </div>
+                <div className="flex flex-wrap gap-x-4 gap-y-1">
+                  <span>
+                    • Điện:{' '}
+                    <strong>
+                      {selectedRoom.electricMode === 'tiered'
+                        ? `Bậc thang EVN (+${data.settings.electricVatPercent}% VAT)`
+                        : `${formatCurrency(selectedRoom.electricPrice)}/kWh`}
+                    </strong>
+                  </span>
+                  <span>
+                    • Nước:{' '}
+                    <strong>
+                      {selectedRoom.waterMode === 'meter'
+                        ? `${formatCurrency(selectedRoom.waterPrice)}/m³`
+                        : selectedRoom.waterMode === 'per_person'
+                        ? `${formatCurrency(selectedRoom.waterPrice)}/người`
+                        : `${formatCurrency(selectedRoom.waterPrice)}/phòng`}
+                    </strong>
+                  </span>
+                </div>
+                {selectedRoom.services.length > 0 && (
+                  <div>
+                    • Dịch vụ:{' '}
+                    {selectedRoom.services
+                      .map(
+                        (s) =>
+                          `${s.name} (${formatCurrency(s.amount)}/${
+                            s.unit === 'person' ? 'ng' : 'phòng'
+                          })`
+                      )
+                      .join(', ')}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Section 2: Party B (Tenant Representative) Form */}
+          <div className="p-4 rounded-2xl bg-teal-50/40 border border-teal-200/80 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-teal-800">
+                <UserCheck className="w-4 h-4" />
+                2. Biểu mẫu Thông tin Bên B (Bên thuê đại diện ký HĐ)
+              </div>
+              {data.tenants.length > 0 && (
+                <select
+                  defaultValue=""
+                  onChange={(e) => handlePickExistingTenant(e.target.value)}
+                  className="px-2.5 py-1 rounded-lg border border-teal-200 bg-white text-xs text-slate-700"
+                >
+                  <option value="">-- Chọn nhanh từ danh sách khách --</option>
+                  {data.tenants.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.fullName} {t.cccdNumber ? `(${t.cccdNumber})` : ''}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Họ và tên Bên B *
+                </label>
+                <input
+                  required
+                  value={partyB.fullName}
+                  onChange={(e) => setPartyB({ ...partyB, fullName: e.target.value })}
+                  placeholder="VD: Nguyễn Văn A"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Giới tính</label>
+                <select
+                  value={partyB.gender}
+                  onChange={(e) =>
+                    setPartyB({ ...partyB, gender: e.target.value as Tenant['gender'] })
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"
+                >
+                  <option value="Nam">Nam</option>
+                  <option value="Nữ">Nữ</option>
+                  <option value="Khác">Khác</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Ngày sinh</label>
+                <input
+                  type="date"
+                  value={partyB.dob}
+                  onChange={(e) => setPartyB({ ...partyB, dob: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Số điện thoại
+                </label>
+                <input
+                  value={partyB.phone}
+                  onChange={(e) => setPartyB({ ...partyB, phone: e.target.value })}
+                  placeholder="09xx xxx xxx"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Biển số xe
+                </label>
+                <input
+                  value={partyB.licensePlate}
+                  onChange={(e) => setPartyB({ ...partyB, licensePlate: e.target.value })}
+                  placeholder="VD: 59X1-123.45"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Số CCCD Bên B
+                </label>
+                <input
+                  value={partyB.cccdNumber}
+                  onChange={(e) => setPartyB({ ...partyB, cccdNumber: e.target.value })}
+                  placeholder="079xxxxxxxxx"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Ngày cấp CCCD
+                </label>
+                <input
+                  type="date"
+                  value={partyB.cccdIssueDate}
+                  onChange={(e) => setPartyB({ ...partyB, cccdIssueDate: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Nơi cấp CCCD
+                </label>
+                <input
+                  value={partyB.cccdIssuePlace}
+                  onChange={(e) => setPartyB({ ...partyB, cccdIssuePlace: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Hộ khẩu thường trú (theo CCCD)
+                </label>
+                <input
+                  value={partyB.permanentAddress}
+                  onChange={(e) => setPartyB({ ...partyB, permanentAddress: e.target.value })}
+                  placeholder="Xã/Phường, Huyện/Quận, Tỉnh/Thành phố..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Trạng thái tạm trú
+                </label>
+                <select
+                  value={partyB.residenceStatus}
+                  onChange={(e) =>
+                    setPartyB({
+                      ...partyB,
+                      residenceStatus: e.target.value as ResidenceStatus,
                     })
                   }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-                />
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"
+                >
+                  <option value="unregistered">Chưa khai báo</option>
+                  <option value="registered">Đã khai báo</option>
+                  <option value="expiring">Sắp hết hạn</option>
+                  <option value="expired">Đã hết hạn</option>
+                </select>
               </div>
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Thỏa thuận bổ sung (tự điền vào Điều 5 khi in hợp đồng)
-            </label>
-            <textarea
-              rows={3}
-              value={form.customTerms}
-              onChange={(e) => setForm({ ...form, customTerms: e.target.value })}
-              placeholder="VD: Miễn phí gửi 1 xe máy, không nuôi thú cưng, bàn giao kèm 1 máy lạnh + 1 tủ lạnh..."
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-            />
-          </div>
+          {/* Section 3: Custom Terms & Notes */}
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Thỏa thuận bổ sung (tự điền vào Điều 5 khi in hợp đồng)
+              </label>
+              <textarea
+                rows={3}
+                value={form.customTerms}
+                onChange={(e) => setForm({ ...form, customTerms: e.target.value })}
+                placeholder="VD: Miễn phí gửi 1 xe máy, không nuôi thú cưng, bàn giao kèm 1 máy lạnh + 1 tủ lạnh..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+            </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Ghi chú nội bộ</label>
-            <input
-              value={form.notes}
-              onChange={(e) => setForm({ ...form, notes: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-            />
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Ghi chú nội bộ
+              </label>
+              <input
+                value={form.notes}
+                onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+            </div>
           </div>
 
           <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
@@ -487,7 +799,7 @@ const ContractFormModal: React.FC<{
                 type="submit"
                 className="px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold cursor-pointer"
               >
-                Lưu hợp đồng
+                Lưu hợp đồng & Bên B
               </button>
             </div>
           </div>
@@ -509,17 +821,25 @@ const ContractPrintModal: React.FC<{
   const tenants = data.tenants.filter((t) => t.contractId === contract.id);
   const representative = tenants.find((t) => t.isRepresentative) || tenants[0];
 
-  const [editableText, setEditableText] = useState(() =>
-    renderContractText(data.settings.contractTemplate, {
-      settings: data.settings,
-      property,
-      room,
-      contract,
-      representative,
-      tenants,
-    })
+  const generatedText = useMemo(
+    () =>
+      renderContractText(data.settings.contractTemplate, {
+        settings: data.settings,
+        property,
+        room,
+        contract,
+        representative,
+        tenants,
+      }),
+    [data.settings, property, room, contract, representative, tenants]
   );
+
+  const [editableText, setEditableText] = useState(generatedText);
   const [isEditMode, setIsEditMode] = useState(false);
+
+  useEffect(() => {
+    setEditableText(generatedText);
+  }, [generatedText]);
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 flex flex-col items-center justify-center p-2 sm:p-4 overflow-y-auto print:static print:bg-white print:p-0">
@@ -566,9 +886,18 @@ const ContractPrintModal: React.FC<{
       <div className="print-area w-full max-w-4xl bg-white rounded-b-2xl shadow-2xl p-6 sm:p-10 max-h-[82vh] overflow-y-auto print:max-h-none print:overflow-visible">
         {isEditMode ? (
           <div className="space-y-2">
-            <p className="text-xs text-slate-500">
-              Bạn có thể sửa bất kỳ câu chữ hoặc số liệu nào bên dưới trước khi bấm In / Xuất PDF:
-            </p>
+            <div className="flex items-center justify-between">
+              <p className="text-xs text-slate-500">
+                Bạn có thể sửa bất kỳ câu chữ hoặc số liệu nào bên dưới trước khi bấm In / Xuất PDF:
+              </p>
+              <button
+                type="button"
+                onClick={() => setEditableText(generatedText)}
+                className="text-xs font-semibold text-teal-700 hover:underline cursor-pointer"
+              >
+                Nạp lại từ dữ liệu gốc
+              </button>
+            </div>
             <textarea
               value={editableText}
               onChange={(e) => setEditableText(e.target.value)}

@@ -1,5 +1,5 @@
 import type { AppData, ElectricTier } from '../types';
-import { calculateElectricCost, calculateInvoiceGrandTotal, getCurrentMonthStr } from '../utils/calculations';
+import { calculateElectricCost, calculateInvoiceGrandTotal, getCurrentMonthStr } from '../utils/calculations.ts';
 
 export const DEFAULT_EVN_TIERS: ElectricTier[] = [
   { label: 'Bậc 1 (0 – 50 kWh)', limitKwh: 50, price: 1893 },

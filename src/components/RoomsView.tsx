@@ -1,14 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Building2,
   Droplets,
   Edit3,
   FilePlus2,
+  Info,
   Plus,
   ShieldAlert,
   Trash2,
   UserPlus,
-  Users,
   X,
   Zap,
 } from 'lucide-react';
@@ -17,17 +18,27 @@ import type { Contract, ElectricMode, Property, Room, ServiceFee, Tenant, WaterM
 import {
   daysUntil,
   formatCurrency,
+  formatDateVN,
   getEffectiveResidenceStatus,
   getTodayIso,
   uid,
 } from '../utils/calculations';
 
 export const RoomsView: React.FC = () => {
-  const { data, saveProperty, deleteProperty, saveRoom, deleteRoom, saveContract, saveTenant, setActiveTab } =
-    useApp();
+  const {
+    data,
+    saveProperty,
+    deleteProperty,
+    saveRoom,
+    deleteRoom,
+    saveContract,
+    setActiveTab,
+  } = useApp();
 
   const [selectedPropertyId, setSelectedPropertyId] = useState<string>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'occupied' | 'vacant' | 'maintenance'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'occupied' | 'vacant' | 'maintenance'>(
+    'all'
+  );
 
   // Modals
   const [editingProperty, setEditingProperty] = useState<Property | null>(null);
@@ -82,6 +93,19 @@ export const RoomsView: React.FC = () => {
     });
   };
 
+  const editingRoomActiveContract = useMemo(() => {
+    if (!editingRoom) return null;
+    return (
+      data.contracts.find((c) => c.roomId === editingRoom.id && c.status === 'active') || null
+    );
+  }, [data.contracts, editingRoom]);
+
+  const editingRoomRep = useMemo(() => {
+    if (!editingRoomActiveContract) return null;
+    const list = data.tenants.filter((t) => t.contractId === editingRoomActiveContract.id);
+    return list.find((t) => t.isRepresentative) || list[0] || null;
+  }, [data.tenants, editingRoomActiveContract]);
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -89,7 +113,7 @@ export const RoomsView: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Khu nhà & Sơ đồ phòng</h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Tùy chỉnh giá thuê, cách tính điện/nước và phí dịch vụ riêng cho từng phòng
+            Tùy chỉnh giá thuê, cách tính điện/nước và phí dịch vụ — tự động đồng bộ sang Hợp đồng & Hóa đơn
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -237,15 +261,15 @@ export const RoomsView: React.FC = () => {
                     <div className="flex justify-between">
                       <span className="text-slate-500">Giá phòng:</span>
                       <span className="font-bold text-slate-900">
-                        {formatCurrency(activeContract?.monthlyRent || room.baseRent)}
+                        {formatCurrency(activeContract?.monthlyRent ?? room.baseRent)}
                       </span>
                     </div>
                     {activeContract ? (
                       <>
                         <div className="flex justify-between">
-                          <span className="text-slate-500">Khách đại diện:</span>
+                          <span className="text-slate-500">Bên B đại diện:</span>
                           <span className="font-semibold text-slate-800">
-                            {rep?.fullName || 'Chưa gán'} ({activeContract.numOccupants} ng)
+                            {rep?.fullName || 'Chưa điền Bên B'} ({activeContract.numOccupants} ng)
                           </span>
                         </div>
                         <div className="flex justify-between text-xs">
@@ -256,7 +280,9 @@ export const RoomsView: React.FC = () => {
                         </div>
                       </>
                     ) : (
-                      <div className="text-xs text-slate-400 italic">Chưa có hợp đồng hiệu lực</div>
+                      <div className="text-xs text-slate-400 italic">
+                        Chưa có hợp đồng hiệu lực
+                      </div>
                     )}
                   </div>
 
@@ -303,7 +329,12 @@ export const RoomsView: React.FC = () => {
                 {/* Actions */}
                 <div className="px-4 py-3 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-2">
                   <button
-                    onClick={() => setEditingRoom(room)}
+                    onClick={() =>
+                      setEditingRoom({
+                        ...room,
+                        baseRent: activeContract?.monthlyRent ?? room.baseRent,
+                      })
+                    }
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-teal-700 cursor-pointer"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
@@ -349,12 +380,16 @@ export const RoomsView: React.FC = () => {
           property={editingProperty}
           isExisting={data.properties.some((p) => p.id === editingProperty.id)}
           onClose={() => setEditingProperty(null)}
-          onSave={(p) => {
-            saveProperty(p);
+          onSave={(p, applyToRooms) => {
+            saveProperty(p, applyToRooms);
             setEditingProperty(null);
           }}
           onDelete={(id) => {
-            if (window.confirm('Xóa khu nhà này sẽ xóa toàn bộ phòng và hóa đơn thuộc khu nhà. Tiếp tục?')) {
+            if (
+              window.confirm(
+                'Xóa khu nhà này sẽ xóa toàn bộ phòng và hóa đơn thuộc khu nhà. Tiếp tục?'
+              )
+            ) {
               deleteProperty(id);
               setSelectedPropertyId('all');
               setEditingProperty(null);
@@ -369,9 +404,11 @@ export const RoomsView: React.FC = () => {
           room={editingRoom}
           properties={data.properties}
           isExisting={data.rooms.some((r) => r.id === editingRoom.id)}
+          activeContract={editingRoomActiveContract}
+          representative={editingRoomRep}
           onClose={() => setEditingRoom(null)}
-          onSave={(r) => {
-            saveRoom(r);
+          onSave={(r, syncActiveContract) => {
+            saveRoom(r, { syncActiveContract });
             setEditingRoom(null);
           }}
           onDelete={(id) => {
@@ -389,8 +426,7 @@ export const RoomsView: React.FC = () => {
           room={checkInRoom}
           onClose={() => setCheckInRoom(null)}
           onConfirm={(contract, tenant) => {
-            saveContract(contract);
-            saveTenant(tenant);
+            saveContract(contract, tenant);
             setCheckInRoom(null);
           }}
         />
@@ -405,10 +441,11 @@ const PropertyModal: React.FC<{
   property: Property;
   isExisting: boolean;
   onClose: () => void;
-  onSave: (p: Property) => void;
+  onSave: (p: Property, applyToRooms: boolean) => void;
   onDelete: (id: string) => void;
 }> = ({ property, isExisting, onClose, onSave, onDelete }) => {
   const [form, setForm] = useState<Property>(property);
+  const [applyToRooms, setApplyToRooms] = useState(false);
 
   const addService = () => {
     setForm((prev) => ({
@@ -437,7 +474,7 @@ const PropertyModal: React.FC<{
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name.trim()) return;
-    onSave(form);
+    onSave(form, applyToRooms);
   };
 
   return (
@@ -447,7 +484,10 @@ const PropertyModal: React.FC<{
           <h3 className="font-bold text-lg text-slate-900">
             {isExisting ? 'Chỉnh sửa khu nhà' : 'Thêm khu nhà / dãy trọ mới'}
           </h3>
-          <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer">
+          <button
+            onClick={onClose}
+            className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
+          >
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -533,6 +573,16 @@ const PropertyModal: React.FC<{
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm"
               />
             </div>
+            {isExisting && (
+              <label className="sm:col-span-2 inline-flex items-center gap-2 text-xs font-semibold text-teal-800 cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  checked={applyToRooms}
+                  onChange={(e) => setApplyToRooms(e.target.checked)}
+                />
+                Áp dụng cách tính & đơn giá điện/nước này cho tất cả phòng thuộc khu nhà
+              </label>
+            )}
           </div>
 
           {/* Default services */}
@@ -630,17 +680,29 @@ const PropertyModal: React.FC<{
   );
 };
 
-// ---------------- Room Modal ----------------
+// ---------------- Room Modal (Synced with Active Contract) ----------------
 
 const RoomModal: React.FC<{
   room: Room;
   properties: Property[];
   isExisting: boolean;
+  activeContract: Contract | null;
+  representative: Tenant | null;
   onClose: () => void;
-  onSave: (r: Room) => void;
+  onSave: (r: Room, syncActiveContract: boolean) => void;
   onDelete: (id: string) => void;
-}> = ({ room, properties, isExisting, onClose, onSave, onDelete }) => {
+}> = ({
+  room,
+  properties,
+  isExisting,
+  activeContract,
+  representative,
+  onClose,
+  onSave,
+  onDelete,
+}) => {
   const [form, setForm] = useState<Room>(room);
+  const [syncContract, setSyncContract] = useState(true);
 
   const addService = () => {
     setForm((prev) => ({
@@ -669,7 +731,7 @@ const RoomModal: React.FC<{
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.roomCode.trim() || !form.propertyId) return;
-    onSave(form);
+    onSave(form, syncContract);
   };
 
   return (
@@ -679,12 +741,50 @@ const RoomModal: React.FC<{
           <h3 className="font-bold text-lg text-slate-900">
             {isExisting ? `Cấu hình phòng ${form.roomCode}` : 'Thêm phòng mới'}
           </h3>
-          <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer">
+          <button
+            onClick={onClose}
+            className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
+          >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
+          {activeContract && (
+            <div className="rounded-xl bg-teal-50 border border-teal-200 p-3 text-xs text-teal-900 space-y-1.5">
+              <div className="flex items-start gap-2">
+                <Info className="w-4 h-4 text-teal-700 shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-bold">
+                    Đang gắn Hợp đồng hiệu lực — Bên B: {representative?.fullName || 'Chưa điền'}
+                  </div>
+                  <div className="text-teal-800 mt-0.5">
+                    Tiền cọc: <strong>{formatCurrency(activeContract.depositAmount)}</strong> · Hạn
+                    HĐ: <strong>{formatDateVN(activeContract.endDate)}</strong>
+                  </div>
+                </div>
+              </div>
+              <label className="inline-flex items-center gap-2 font-semibold text-teal-900 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={syncContract}
+                  onChange={(e) => setSyncContract(e.target.checked)}
+                />
+                Tự động đồng bộ Giá thuê & Trạng thái sang mục Hợp đồng & Cọc
+              </label>
+            </div>
+          )}
+
+          {activeContract && syncContract && form.status === 'vacant' && (
+            <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-800 flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>
+                Lưu ý: Đổi trạng thái phòng sang <strong>Phòng trống</strong> sẽ tự động chuyển hợp
+                đồng hiện tại sang <strong>Đã thanh lý</strong>.
+              </span>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Khu nhà *</label>
@@ -724,7 +824,7 @@ const RoomModal: React.FC<{
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Giá thuê cơ bản (đ/tháng)
+                Giá thuê (đ/tháng)
               </label>
               <input
                 type="number"
@@ -737,9 +837,7 @@ const RoomModal: React.FC<{
               <label className="block text-xs font-semibold text-slate-700 mb-1">Trạng thái</label>
               <select
                 value={form.status}
-                onChange={(e) =>
-                  setForm({ ...form, status: e.target.value as Room['status'] })
-                }
+                onChange={(e) => setForm({ ...form, status: e.target.value as Room['status'] })}
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"
               >
                 <option value="vacant">Phòng trống</option>
@@ -834,7 +932,7 @@ const RoomModal: React.FC<{
           <div>
             <div className="flex items-center justify-between mb-2">
               <label className="text-xs font-semibold text-slate-700">
-                Phí dịch vụ riêng của phòng (tự chỉnh theo ý muốn)
+                Phí dịch vụ riêng của phòng (tự đồng bộ vào Hợp đồng mẫu & Hóa đơn)
               </label>
               <button
                 type="button"
@@ -924,7 +1022,7 @@ const RoomModal: React.FC<{
   );
 };
 
-// ---------------- Quick Check-In Modal ----------------
+// ---------------- Quick Check-In Modal (Full Party B + Contract) ----------------
 
 const CheckInModal: React.FC<{
   room: Room;
@@ -939,9 +1037,14 @@ const CheckInModal: React.FC<{
   })();
 
   const [fullName, setFullName] = useState('');
+  const [gender, setGender] = useState<Tenant['gender']>('Nam');
+  const [dob, setDob] = useState('');
   const [phone, setPhone] = useState('');
   const [cccdNumber, setCccdNumber] = useState('');
+  const [cccdIssueDate, setCccdIssueDate] = useState('');
+  const [cccdIssuePlace, setCccdIssuePlace] = useState('Cục CS QLHC về TTXH');
   const [permanentAddress, setPermanentAddress] = useState('');
+  const [licensePlate, setLicensePlate] = useState('');
   const [monthlyRent, setMonthlyRent] = useState(room.baseRent);
   const [depositAmount, setDepositAmount] = useState(room.baseRent);
   const [startDate, setStartDate] = useState(today);
@@ -973,13 +1076,13 @@ const CheckInModal: React.FC<{
       roomId: room.id,
       fullName: fullName.trim(),
       phone: phone.trim(),
-      dob: '',
-      gender: 'Nam',
+      dob,
+      gender,
       cccdNumber: cccdNumber.trim(),
-      cccdIssueDate: '',
-      cccdIssuePlace: 'Cục CS QLHC về TTXH',
+      cccdIssueDate,
+      cccdIssuePlace: cccdIssuePlace.trim() || 'Cục CS QLHC về TTXH',
       permanentAddress: permanentAddress.trim(),
-      licensePlate: '',
+      licensePlate: licensePlate.trim(),
       isRepresentative: true,
       cccdFrontUrl: '',
       cccdBackUrl: '',
@@ -993,24 +1096,27 @@ const CheckInModal: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-xl">
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+      <div className="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto shadow-xl">
+        <div className="sticky top-0 bg-white px-5 py-4 border-b border-slate-100 flex items-center justify-between">
           <div>
             <h3 className="font-bold text-lg text-slate-900">Nhận phòng {room.roomCode}</h3>
             <p className="text-xs text-slate-500">
-              Tạo nhanh Hợp đồng & Khách đại diện (tự động nhắc khai báo tạm trú)
+              Điền thông tin Bên B & Hợp đồng (tự đồng bộ sang Hợp đồng mẫu & Tạm trú)
             </p>
           </div>
-          <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer">
+          <button
+            onClick={onClose}
+            className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
+          >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Họ tên khách đại diện ký HĐ *
+                Họ tên Bên B (Đại diện ký HĐ) *
               </label>
               <input
                 required
@@ -1021,11 +1127,43 @@ const CheckInModal: React.FC<{
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Số điện thoại</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Giới tính</label>
+              <select
+                value={gender}
+                onChange={(e) => setGender(e.target.value as Tenant['gender'])}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"
+              >
+                <option value="Nam">Nam</option>
+                <option value="Nữ">Nữ</option>
+                <option value="Khác">Khác</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Ngày sinh</label>
+              <input
+                type="date"
+                value={dob}
+                onChange={(e) => setDob(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Số điện thoại
+              </label>
               <input
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="09xx xxx xxx"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Biển số xe</label>
+              <input
+                value={licensePlate}
+                onChange={(e) => setLicensePlate(e.target.value)}
+                placeholder="59X1-123.45"
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
               />
             </div>
@@ -1035,12 +1173,33 @@ const CheckInModal: React.FC<{
                 value={cccdNumber}
                 onChange={(e) => setCccdNumber(e.target.value)}
                 placeholder="079xxxxxxxxx"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Ngày cấp CCCD
+              </label>
+              <input
+                type="date"
+                value={cccdIssueDate}
+                onChange={(e) => setCccdIssueDate(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
               />
             </div>
-            <div className="sm:col-span-2">
+            <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Địa chỉ thường trú
+                Nơi cấp CCCD
+              </label>
+              <input
+                value={cccdIssuePlace}
+                onChange={(e) => setCccdIssuePlace(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Hộ khẩu thường trú (theo CCCD)
               </label>
               <input
                 value={permanentAddress}
@@ -1084,7 +1243,9 @@ const CheckInModal: React.FC<{
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Ngày kết thúc</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Ngày kết thúc
+              </label>
               <input
                 type="date"
                 value={endDate}
@@ -1111,7 +1272,9 @@ const CheckInModal: React.FC<{
                 min={1}
                 max={31}
                 value={paymentDay}
-                onChange={(e) => setPaymentDay(Math.min(31, Math.max(1, Number(e.target.value) || 5)))}
+                onChange={(e) =>
+                  setPaymentDay(Math.min(31, Math.max(1, Number(e.target.value) || 5)))
+                }
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm"
               />
             </div>
