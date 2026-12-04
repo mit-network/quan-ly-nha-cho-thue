@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { toPng } from 'html-to-image';
 import {
   CheckCircle2,
@@ -21,6 +21,7 @@ import {
   calculateElectricCost,
   calculateInvoiceGrandTotal,
   calculateWaterCost,
+  fetchVietQrDataUrl,
   formatCurrency,
   formatNumber,
   formatTransferContent,
@@ -1084,13 +1085,40 @@ const ReceiptModal: React.FC<{
 
   const vietQrUrl = buildVietQrUrl(data.settings, amountDue, invoice.vietqrContent);
   const elecUsage = Math.max(0, invoice.electricNew - invoice.electricOld);
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [qrError, setQrError] = useState<boolean>(false);
+
+  // Convert VietQR SVG wrapper into an inline PNG data URL so html-to-image & print never blank it
+  useEffect(() => {
+    let cancelled = false;
+    setQrDataUrl('');
+    setQrError(false);
+    if (!vietQrUrl) return;
+    fetchVietQrDataUrl(vietQrUrl)
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setQrError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [vietQrUrl]);
 
   const handleDownloadPng = async () => {
     if (!receiptRef.current) return;
     setExporting(true);
     try {
+      if (vietQrUrl && !qrDataUrl && !qrError) {
+        const loaded = await fetchVietQrDataUrl(vietQrUrl).catch(() => '');
+        if (loaded) {
+          setQrDataUrl(loaded);
+          await new Promise((r) => setTimeout(r, 120));
+        }
+      }
       const dataUrl = await toPng(receiptRef.current, {
-        cacheBust: true,
+        cacheBust: false,
         pixelRatio: 2,
         backgroundColor: '#ffffff',
       });
@@ -1098,10 +1126,10 @@ const ReceiptModal: React.FC<{
       link.download = `PhieuThu_${room?.roomCode || 'Phong'}_${invoice.month}.png`;
       link.href = dataUrl;
       link.click();
-      notify('Đã tải ảnh PNG phiếu thu — bạn có thể gửi thẳng qua Zalo!');
+      notify('Đã tải ảnh PNG phiếu thu kèm mã VietQR — gửi thẳng qua Zalo ngay!');
     } catch {
       notify(
-        'Không thể xuất ảnh tự động (do trình duyệt chặn ảnh QR ngoài). Bạn có thể bấm "In / Lưu PDF" hoặc chụp màn hình.',
+        'Không thể xuất ảnh tự động. Bạn có thể bấm "PDF" hoặc chụp màn hình.',
         'error'
       );
     } finally {
@@ -1300,9 +1328,8 @@ const ReceiptModal: React.FC<{
           {vietQrUrl ? (
             <div className="rounded-xl border border-slate-200 p-3.5 flex flex-col sm:flex-row items-center gap-4 bg-slate-50/70">
               <img
-                src={vietQrUrl}
+                src={qrDataUrl || vietQrUrl}
                 alt="Mã VietQR thanh toán"
-                crossOrigin="anonymous"
                 className="w-40 h-40 object-contain rounded-lg bg-white p-1 border border-slate-200 shrink-0"
               />
               <div className="text-xs space-y-1.5 text-center sm:text-left">

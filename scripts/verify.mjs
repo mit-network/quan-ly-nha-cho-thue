@@ -10,6 +10,7 @@ import {
   buildVietQrUrl,
   calculateElectricCost,
   calculateWaterCost,
+  extractInlinePngFromVietQrSvg,
   renderContractText,
 } from '../src/utils/calculations.ts';
 import { DEFAULT_CONTRACT_TEMPLATE, DEFAULT_EVN_TIERS, createSeedData } from '../src/data/seedData.ts';
@@ -137,9 +138,17 @@ console.log('Running MIT verification suite...');
   assert.equal(water.total, 300000);
 
   const data = createSeedData();
-  const qr = buildVietQrUrl(data.settings, 4420000, 'TT P101 T12/2026');
+  const qr = buildVietQrUrl(
+    { ...data.settings, bank: { ...data.settings.bank, accountNo: '0909 123 456' } },
+    4420000,
+    'TT P101 T12/2026'
+  );
   assert.ok(qr.includes('img.vietqr.io/image/MB-0909123456-compact2.png'));
   assert.ok(qr.includes('amount=4420000'));
+  assert.equal(
+    extractInlinePngFromVietQrSvg('<svg><image href="data:image/png;base64,ABC123"/></svg>'),
+    'data:image/png;base64,ABC123'
+  );
 }
 
 // 5. CCCD filename sanitization, naming & duplicate-name numbering

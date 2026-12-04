@@ -101,13 +101,39 @@ export function buildVietQrUrl(
   content: string
 ): string {
   const { bankId, accountNo, accountName } = settings.bank;
-  if (!bankId || !accountNo) return '';
+  const cleanAccountNo = (accountNo || '').replace(/\s+/g, '');
+  if (!bankId || !cleanAccountNo) return '';
   const cleanAmount = Math.max(0, Math.round(amount));
   const cleanInfo = encodeURIComponent(removeVietnameseAccents(content).slice(0, 60));
   const cleanName = encodeURIComponent(removeVietnameseAccents(accountName || ''));
   return `https://img.vietqr.io/image/${encodeURIComponent(bankId)}-${encodeURIComponent(
-    accountNo.trim()
+    cleanAccountNo
   )}-compact2.png?amount=${cleanAmount}&addInfo=${cleanInfo}&accountName=${cleanName}`;
+}
+
+export function extractInlinePngFromVietQrSvg(svgText: string): string | null {
+  const match = svgText.match(/href=["'](data:image\/[^"']+)["']/i);
+  return match ? match[1] : null;
+}
+
+export async function fetchVietQrDataUrl(url: string): Promise<string> {
+  if (!url) return '';
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const contentType = res.headers.get('content-type') || '';
+  if (contentType.includes('svg')) {
+    const svgText = await res.text();
+    const inlinePng = extractInlinePngFromVietQrSvg(svgText);
+    if (inlinePng) return inlinePng;
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgText)}`;
+  }
+  const blob = await res.blob();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Không đọc được ảnh QR'));
+    reader.readAsDataURL(blob);
+  });
 }
 
 export function calculateElectricCost(params: {
